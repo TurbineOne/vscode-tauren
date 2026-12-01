@@ -1,6 +1,5 @@
 import type { SessionDiffSnapshot } from '../diff/types';
 import type { ExtensionUi } from '../extensionUi/types';
-import type { TaurenChatSessionMetaSnapshot } from '../metadata/types';
 import type { AgentClientFactory } from '../agent/clientTypes';
 import type { SettingValue, TaurenSettingId } from '../settings/settingsRegistry';
 import type {
@@ -52,10 +51,8 @@ export type TaurenChatControllerOptions = {
   runReadyScript?: (scriptPath: string, cwd: string | undefined) => void;
   stateScheduler?: StatePublisherScheduler;
   useMessagePatches?: boolean;
-  initialSessionMeta?: TaurenChatSessionMetaSnapshot;
   initialSessionFile?: string;
   resumeLastSession?: boolean;
-  onSessionMetaChange?: (metadata: TaurenChatSessionMetaSnapshot) => void;
   onSessionFileChange?: (sessionFile: string | undefined) => void;
   writeClipboard?: (text: string) => PromiseLike<void> | Promise<void> | void;
   listSessions?: (

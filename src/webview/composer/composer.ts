@@ -380,13 +380,16 @@ export class ComposerController {
     this.options.contextElement.className = 'composer__context' + (state.contextUsageLevel ? ' composer__context--' + state.contextUsageLevel : '');
     this.options.contextElement.hidden = state.contextUsageLabel.length === 0;
 
-    const label = state.modelLabel || 'Select model';
-    const modelTooltip = state.metadataRefreshing
+    const isLoadingInitialModel = !state.modelLabel && (state.metadataRefreshing || state.sessionLoading);
+    const label = isLoadingInitialModel ? 'Loading model…' : (state.modelLabel || 'Select model');
+    const modelTooltip = isLoadingInitialModel
+      ? (state.settings.values['tauren.backend'] === 'sbx' ? 'Connecting to sandbox…' : 'Loading model…')
+      : state.metadataRefreshing
       ? label + ' (refreshing...)'
       : state.modelOptions.length === 0 && !state.busy
       ? 'Load model settings'
       : label;
-    this.modelPicker.syncLabel(label, modelTooltip, state.busy, state.metadataRefreshing);
+    this.modelPicker.syncLabel(label, modelTooltip, state.busy, state.metadataRefreshing, isLoadingInitialModel);
   }
 
   public applyComposerTextFromState(): void {

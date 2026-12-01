@@ -352,7 +352,6 @@ export type WebviewStateMessageBase = Omit<ChatState, 'messages'> & {
   extensionWidgets: WebviewExtensionWidgetEntry[];
   startupResources?: WebviewStartupResourceSection[];
   startupResourcesLoaded?: boolean;
-  startupResourcesReloadRevision?: number;
   allowRemoteImages?: boolean;
   welcomeDismissed?: boolean;
   promptContext?: WebviewPromptContextAttachment[];
@@ -425,7 +424,6 @@ export type CreateWebviewStateMessageOptions = {
   extensionWidgets?: WebviewExtensionWidgetEntry[];
   startupResources?: WebviewStartupResourceSection[];
   startupResourcesLoaded?: boolean;
-  startupResourcesReloadRevision?: number;
   allowRemoteImages?: boolean;
   welcomeDismissed?: boolean;
   promptContext?: WebviewPromptContextAttachment[];
@@ -463,8 +461,6 @@ export type WebviewScriptUris = {
 };
 
 export type CreateWebviewHtmlOptions = {
-  welcomeDismissed?: boolean;
-  quietStartup?: boolean;
   devRenderInstrumentation?: boolean;
   allowRemoteImages?: boolean;
 };

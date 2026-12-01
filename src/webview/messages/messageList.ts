@@ -444,7 +444,9 @@ export class MessageListController {
     spinner.className = 'status__spinner';
     spinner.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span');
-    text.textContent = 'Loading session…';
+    text.textContent = state.settings.values['tauren.backend'] === 'sbx'
+      ? 'Connecting to sandbox…'
+      : 'Loading session…';
     empty.append(spinner, text);
     return empty;
   }

@@ -571,7 +571,10 @@ suite('Chat webview helpers', () => {
     assert.ok(!html.includes('data-session-command="delete"'));
     assert.ok(!html.includes('tauren-toolbar__session-menu'));
     assert.ok(html.includes('class="messages" aria-live="polite" aria-label="Tauren conversation"'));
-    assert.ok(html.includes('Don\'t show again'));
+    assert.ok(html.includes('class="empty-state empty-state--loading"'));
+    assert.ok(html.includes('class="status__spinner"'));
+    assert.ok(html.includes('Loading session…'));
+    assert.ok(!html.includes('Welcome to Tauren'));
     assert.ok(html.includes('class="sessions" aria-label="Tauren sessions" role="listbox" tabindex="-1" aria-hidden="true"'));
     assert.ok(html.includes('class="session-tree" aria-label="Tauren session tree" role="listbox" tabindex="-1" aria-hidden="true"'));
     assert.ok(!html.includes('class="session-tree" aria-label="Tauren session tree" role="listbox" tabindex="-1" hidden'));
@@ -598,26 +601,6 @@ suite('Chat webview helpers', () => {
     assert.ok(html.includes('class="composer__select composer__thinking-select"'));
     assert.ok(html.includes('class="composer__select composer__model-select"'));
     assert.ok(html.includes('class="composer__button composer__submit"'));
-
-    const dismissedHtml = createWebviewHtml({
-      markdownItScriptUri: 'vscode-resource://markdown-it.js',
-      domPurifyScriptUri: 'vscode-resource://dompurify.js',
-      webviewScriptUri: 'vscode-resource://chat.js'
-    }, { welcomeDismissed: true });
-    assert.ok(dismissedHtml.includes('<p class="empty-state">Ask Tauren about this workspace.</p>'));
-    assert.ok(!dismissedHtml.includes('Don\'t show again'));
-  });
-
-  test('createWebviewHtml starts with a blank transcript for quiet startup', () => {
-    const html = createWebviewHtml({
-      markdownItScriptUri: 'vscode-resource://markdown-it.js',
-      domPurifyScriptUri: 'vscode-resource://dompurify.js',
-      webviewScriptUri: 'vscode-resource://chat.js'
-    }, { quietStartup: true });
-
-    assert.ok(!html.includes('Welcome to Tauren'));
-    assert.ok(!html.includes('Ask Tauren about this workspace'));
-    assert.ok(!html.includes('Don\'t show again'));
   });
 
   test('createWebviewHtml omits HTTPS images from CSP by default', () => {

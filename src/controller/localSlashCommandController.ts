@@ -41,7 +41,6 @@ export type LocalSlashCommandControllerOptions = {
   reloadOpenSessions?: () => Promise<number>;
   restartOpenSessions?: () => Promise<number>;
   hasBusyOpenSession?: () => boolean;
-  markStartupResourcesReloaded?: () => void;
   getHotkeysMarkdown?: () => string;
   showSettings: (section?: WebviewSettingsSection) => void;
   showLoginSettings: (mode: 'login' | 'logout') => void;
@@ -563,8 +562,6 @@ export class LocalSlashCommandController {
       ? 0
       : (await this.options.reloadOpenSessions?.()) ?? 0;
 
-    this.options.markStartupResourcesReloaded?.();
-
     if (!announce) {
       return;
     }
@@ -609,8 +606,6 @@ export class LocalSlashCommandController {
     const restartedOpenSessions = options.restartOpenSessions === false
       ? 0
       : (await this.options.restartOpenSessions?.()) ?? 0;
-
-    this.options.markStartupResourcesReloaded?.();
 
     if (!announce) {
       return;

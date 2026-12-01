@@ -7,41 +7,43 @@ import {
 } from '../../metadata/sessionMetadata';
 
 suite('SessionMetadataState', () => {
-  test('applies initial metadata and publishes webview state', () => {
-    const state = new SessionMetadataState({
-      initialSessionMeta: {
-        model: {
-          label: 'cached High',
-          provider: 'anthropic',
-          id: 'cached',
-          reasoning: true,
-          thinkingLevel: 'high'
-        },
-        modelOptions: [
-          { provider: 'anthropic', id: 'cached', name: 'Cached', reasoning: true }
-        ],
-        contextUsage: { label: '40%', title: 'Context used: 40%', level: 'low' }
-      }
-    });
+  test('starts empty and tracks initial metadata loading until first refresh succeeds', () => {
+    const state = new SessionMetadataState();
 
     assert.deepStrictEqual(state.getWebviewState().model, {
-      label: 'cached High',
-      provider: 'anthropic',
-      id: 'cached',
-      reasoning: true,
-      thinkingLevel: 'high',
-      options: [{ provider: 'anthropic', id: 'cached', name: 'Cached', reasoning: true }]
+      label: '',
+      provider: '',
+      id: '',
+      reasoning: false,
+      thinkingLevel: '',
+      options: []
     });
     assert.deepStrictEqual(state.getWebviewState().contextUsage, {
-      label: '40%',
-      title: 'Context used: 40%',
-      level: 'low'
+      label: '',
+      title: '',
+      level: ''
     });
+    assert.strictEqual(state.isInitialMetadataLoading, false);
+
+    state.setMetadataRefreshing(true);
+    assert.strictEqual(state.isInitialMetadataLoading, true);
+
+    state.completeMetadataRefresh(false);
+    assert.strictEqual(state.isInitialMetadataLoading, false);
+    state.setMetadataRefreshing(true);
+    assert.strictEqual(state.isInitialMetadataLoading, true);
+
+    state.completeMetadataRefresh(true);
+    assert.strictEqual(state.isInitialMetadataLoading, false);
+    state.setMetadataRefreshing(true);
+    assert.strictEqual(state.isInitialMetadataLoading, false);
+
+    state.resetAll();
+    assert.strictEqual(state.isInitialMetadataLoading, true);
   });
 
-  test('notifies when durable metadata changes', () => {
-    const snapshots: unknown[] = [];
-    const state = new SessionMetadataState({ onChange: (snapshot) => snapshots.push(snapshot) });
+  test('applies model state and available models', () => {
+    const state = new SessionMetadataState();
 
     assert.strictEqual(state.applyModelState({
       model: { provider: 'openai', id: 'gpt', reasoning: true },
@@ -51,44 +53,21 @@ suite('SessionMetadataState', () => {
       { provider: 'openai', id: 'gpt', name: 'GPT', reasoning: true }
     ]), true);
 
-    assert.deepStrictEqual(snapshots, [
-      {
-        model: {
-          label: 'gpt Medium',
-          provider: 'openai',
-          id: 'gpt',
-          reasoning: true,
-          thinkingLevel: 'medium'
-        },
-        modelOptions: [],
-        contextUsage: undefined
-      },
-      {
-        model: {
-          label: 'gpt Medium',
-          provider: 'openai',
-          id: 'gpt',
-          reasoning: true,
-          thinkingLevel: 'medium'
-        },
-        modelOptions: [{ provider: 'openai', id: 'gpt', name: 'GPT', reasoning: true }],
-        contextUsage: undefined
-      }
-    ]);
+    assert.deepStrictEqual(state.getWebviewState().model, {
+      label: 'gpt Medium',
+      provider: 'openai',
+      id: 'gpt',
+      reasoning: true,
+      thinkingLevel: 'medium',
+      options: [{ provider: 'openai', id: 'gpt', name: 'GPT', reasoning: true }]
+    });
   });
 
   test('applies active persona label from runtime state', () => {
-    const snapshots: unknown[] = [];
-    const state = new SessionMetadataState({ onChange: (snapshot) => snapshots.push(snapshot) });
+    const state = new SessionMetadataState();
 
     assert.strictEqual(state.applyModelState({ activePersonaLabel: 'Samantha' }), true);
     assert.strictEqual(state.getWebviewState().activePersonaLabel, 'Samantha');
-    assert.deepStrictEqual(snapshots[0], {
-      model: undefined,
-      modelOptions: [],
-      contextUsage: undefined,
-      activePersonaLabel: 'Samantha'
-    });
   });
 
   test('applies startup resources for webview state only', () => {
@@ -114,7 +93,7 @@ suite('SessionMetadataState', () => {
     assert.strictEqual(state.getWebviewState().startupResourcesLoaded, true);
 
     assert.strictEqual(state.applyStartupResources({ sections: [{ name: 'Context', items: ['AGENTS.md'] }] }), false);
-    state.resetStartupResources();
+    state.resetAll();
     assert.deepStrictEqual(state.getWebviewState().startupResources, []);
     assert.strictEqual(state.getWebviewState().startupResourcesLoaded, false);
   });

@@ -4,20 +4,16 @@ import { isStaleKwardSessionRequestError } from '../controller/errors';
 import type {
   TaurenChatContextUsage,
   TaurenChatModelMeta,
-  TaurenChatSessionMetaSnapshot,
   SessionMetadataWebviewState,
   PiRuntimeSettingsMeta
 } from './types';
 
 export type {
   TaurenChatContextUsage,
-  TaurenChatSessionMetaSnapshot,
   SessionMetadataWebviewState
 } from './types';
 
 export type SessionMetadataStateOptions = {
-  initialSessionMeta?: TaurenChatSessionMetaSnapshot;
-  onChange?: (metadata: TaurenChatSessionMetaSnapshot) => void;
   postState?: () => void;
 };
 
@@ -177,7 +173,7 @@ export class SessionMetadataRefreshController {
       ].map((refresh) => refresh.catch(handleRefreshError)));
     } finally {
       if (this.isCurrentMetadataRefresh(sessionGeneration, refreshId)) {
-        this.options.state.setMetadataRefreshing(false);
+        this.options.state.completeMetadataRefresh(!handledError);
       }
     }
   }
@@ -368,6 +364,7 @@ export class SessionMetadataState {
   private contextUsageTitle = '';
   private contextUsageLevel = '';
   private metadataRefreshing = false;
+  private initialMetadataLoaded = false;
   private slashCommands: WebviewSlashCommand[] = [];
   private slashCommandsRefreshing = false;
   private startupResources: WebviewStartupResourceSection[] = [];
@@ -375,10 +372,10 @@ export class SessionMetadataState {
   private piSettings: PiRuntimeSettingsMeta = {};
   private activePersonaLabel = '';
 
-  public constructor(private readonly options: SessionMetadataStateOptions = {}) {
-    if (options.initialSessionMeta) {
-      this.setFields(options.initialSessionMeta);
-    }
+  public constructor(private readonly options: SessionMetadataStateOptions = {}) {}
+
+  public get isInitialMetadataLoading(): boolean {
+    return this.metadataRefreshing && !this.initialMetadataLoaded;
   }
 
   public getWebviewState(): SessionMetadataWebviewState {
@@ -415,16 +412,11 @@ export class SessionMetadataState {
   }
 
   public applyModelState(state: AgentSessionState): boolean {
-    const modelChanged = this.applyModelMeta(getModelMeta(state), { notify: false });
+    const modelChanged = this.applyModelMeta(getModelMeta(state));
     const runtimeChanged = this.applyPiSettings(getPiSettingsMeta(state));
     const personaLabelChanged = this.applyActivePersonaLabel(state.activePersonaLabel);
 
-    if (modelChanged || runtimeChanged || personaLabelChanged) {
-      this.notifyChange();
-      return true;
-    }
-
-    return false;
+    return modelChanged || runtimeChanged || personaLabelChanged;
   }
 
   public applyModelSelection(model: AgentModel, thinkingLevel: string): boolean {
@@ -447,19 +439,21 @@ export class SessionMetadataState {
     return this.setStartupResources(formatStartupResources(resources), true);
   }
 
-  public resetContextUsage(): void {
-    const changed = Boolean(this.contextUsageLabel || this.contextUsageTitle || this.contextUsageLevel);
+  public resetAll(): void {
+    this.modelLabel = '';
+    this.modelProvider = '';
+    this.modelId = '';
+    this.modelReasoning = false;
+    this.thinkingLevel = '';
+    this.modelOptions = [];
     this.contextUsageLabel = '';
     this.contextUsageTitle = '';
     this.contextUsageLevel = '';
-
-    if (changed) {
-      this.notifyChange();
-    }
-  }
-
-  public resetStartupResources(): void {
-    this.setStartupResources([], false);
+    this.initialMetadataLoaded = false;
+    this.startupResources = [];
+    this.startupResourcesLoaded = false;
+    this.piSettings = {};
+    this.activePersonaLabel = '';
   }
 
   public resetSlashCommands(): void {
@@ -476,6 +470,19 @@ export class SessionMetadataState {
     this.options.postState?.();
   }
 
+  public completeMetadataRefresh(succeeded: boolean): void {
+    const refreshingChanged = this.metadataRefreshing;
+    const loadedChanged = succeeded && !this.initialMetadataLoaded;
+    this.metadataRefreshing = false;
+    if (succeeded) {
+      this.initialMetadataLoaded = true;
+    }
+
+    if (refreshingChanged || loadedChanged) {
+      this.options.postState?.();
+    }
+  }
+
   public setSlashCommandsRefreshing(value: boolean): void {
     if (this.slashCommandsRefreshing === value) {
       return;
@@ -490,7 +497,7 @@ export class SessionMetadataState {
     this.slashCommandsRefreshing = false;
   }
 
-  private applyModelMeta(modelMeta: TaurenChatModelMeta, options: { notify?: boolean } = {}): boolean {
+  private applyModelMeta(modelMeta: TaurenChatModelMeta): boolean {
     if (
       modelMeta.label === this.modelLabel
       && modelMeta.provider === this.modelProvider
@@ -502,9 +509,6 @@ export class SessionMetadataState {
     }
 
     this.setModelMetaFields(modelMeta);
-    if (options.notify !== false) {
-      this.notifyChange();
-    }
     return true;
   }
 
@@ -548,7 +552,6 @@ export class SessionMetadataState {
     this.contextUsageLabel = contextUsage.label;
     this.contextUsageTitle = contextUsage.title;
     this.contextUsageLevel = contextUsage.level;
-    this.notifyChange();
     return true;
   }
 
@@ -558,7 +561,6 @@ export class SessionMetadataState {
     }
 
     this.modelOptions = modelOptions;
-    this.notifyChange();
     return true;
   }
 
@@ -579,51 +581,6 @@ export class SessionMetadataState {
     this.startupResourcesLoaded = loaded;
     this.startupResources = cloneStartupResources(startupResources);
     return true;
-  }
-
-  private setFields(snapshot: TaurenChatSessionMetaSnapshot): void {
-    if (snapshot.model) {
-      this.setModelMetaFields(snapshot.model);
-    }
-
-    if (snapshot.modelOptions) {
-      this.modelOptions = snapshot.modelOptions.map((modelOption) => ({ ...modelOption }));
-    }
-
-    if (snapshot.contextUsage) {
-      this.contextUsageLabel = snapshot.contextUsage.label;
-      this.contextUsageTitle = snapshot.contextUsage.title;
-      this.contextUsageLevel = snapshot.contextUsage.level;
-    }
-
-    this.activePersonaLabel = snapshot.activePersonaLabel ?? '';
-  }
-
-  private notifyChange(): void {
-    this.options.onChange?.(this.getSnapshot());
-  }
-
-  private getSnapshot(): TaurenChatSessionMetaSnapshot {
-    return {
-      model: this.modelId
-        ? {
-          label: this.modelLabel,
-          provider: this.modelProvider,
-          id: this.modelId,
-          reasoning: this.modelReasoning,
-          thinkingLevel: this.thinkingLevel
-        }
-        : undefined,
-      modelOptions: this.modelOptions.map((modelOption) => ({ ...modelOption })),
-      contextUsage: this.contextUsageLabel
-        ? {
-          label: this.contextUsageLabel,
-          title: this.contextUsageTitle,
-          level: this.contextUsageLevel
-        }
-        : undefined,
-      ...(this.activePersonaLabel ? { activePersonaLabel: this.activePersonaLabel } : {})
-    };
   }
 }
 
