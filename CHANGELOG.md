@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Replace Chat Lane and Composer startup placeholder caches with animated loading indicators while a session connects and loads its initial runtime state. New and restarted sessions no longer display cached context usage, model labels, startup resources, or extension Footer and widget placeholders from earlier sessions while waiting for backend initialization, such as the Docker Sandboxes (`sbx`) handshake.
+
 ## [0.3.1] - 2026-11-26
 
 - Add multi-session selection and bulk deletion in the Session List Lane. Hovering a session row reveals a checkbox next to its `...` menu button, and checking one or more sessions switches the list header into a bulk action bar with `Select all` (or `Select visible` when search or filters are active), `Clear`, and `Delete` using a single confirmation prompt.

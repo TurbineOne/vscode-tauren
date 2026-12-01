@@ -14,7 +14,6 @@ import type { ChangeReviewController } from '../diff/changeReviewController';
 import type { TaurenChatControllerOptions } from '../controller/types';
 import type { ThinkingLevelStepDirection } from '../controller/thinkingLevelSteps';
 import type { KwardMemoryAction } from '../kward/memoryActions';
-import type { TaurenChatSessionMetaSnapshot } from '../metadata/types';
 import type { PiPromptContextInput } from '../prompt/types';
 import type { SettingValue, TaurenSettingId } from '../settings/settingsRegistry';
 import { getErrorMessage } from '../controller/errors';
@@ -623,14 +622,12 @@ export class TaurenSessionManager {
         isActiveSession: () => this.activeSessionId === id,
         initialSessionFile,
         resumeLastSession,
-        initialSessionMeta: this.options.initialSessionMeta,
         renameOpenSession: (sessionPath, name) => this.renameOpenSessionFrom(id, sessionPath, name),
         reloadOpenSessions: () => this.reloadOpenSessionsFrom(id),
         restartOpenSessions: () => this.restartOpenSessionsFrom(id),
         hasBusyOpenSession: () => this.hasBusyOpenSession(id),
         useMessagePatches: true,
         postState: (message) => this.handleSessionState(id, message),
-        onSessionMetaChange: (metadata) => this.handleSessionMetaChange(id, metadata),
         onSessionFileChange: (sessionFile) => this.handleSessionFileChange(id, sessionFile)
       }),
       state: undefined,
@@ -670,13 +667,13 @@ export class TaurenSessionManager {
 
     this.syncCustomUiAttachment();
     this.reconcileSessionDisposal();
-    session.controller.postState();
-    void session.controller.refreshSessionDiffStats();
 
     if (!options.initial) {
       void session.controller.refreshSessionMeta({ startClient: true });
     }
 
+    session.controller.postState();
+    void session.controller.refreshSessionDiffStats();
     this.postState();
     return session;
   }
@@ -1245,12 +1242,6 @@ export class TaurenSessionManager {
     const images = from.controller.takePromptImages();
     to.controller.replacePromptContext(context);
     to.controller.replacePromptImages(images);
-  }
-
-  private handleSessionMetaChange(id: string, metadata: TaurenChatSessionMetaSnapshot): void {
-    if (id === this.activeSessionId) {
-      this.options.onSessionMetaChange?.(metadata);
-    }
   }
 
   private handleSessionFileChange(id: string, sessionFile: string | undefined): void {

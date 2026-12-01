@@ -4,8 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import {
   TaurenChatController,
-  type TaurenChatControllerOptions,
-  type TaurenChatSessionMetaSnapshot
+  type TaurenChatControllerOptions
 } from '../../taurenChatController';
 import type { PiClient } from '../../pi/clientTypes';
 import { resolveWebviewStateMessageMessages } from '../../webviewProtocol/messagePatch';
@@ -402,42 +401,55 @@ suite('TaurenChatController', () => {
     failingHarness.controller.dispose();
   });
 
-  test('initial cached session metadata is visible before live refresh completes', async () => {
+  test('new session shows loading state without cached metadata until initial refresh completes', async () => {
+    const stateDeferred = createDeferred<PiSessionState>();
+    const statsDeferred = createDeferred<PiSessionStats>();
+    const modelsDeferred = createDeferred<PiModel[]>();
     const client = new FakePiClient({
-      stateResult: createDeferred<PiSessionState>().promise,
-      statsResult: createDeferred<PiSessionStats>().promise,
-      modelsResult: createDeferred<PiModel[]>().promise
+      stateResult: stateDeferred.promise,
+      statsResult: statsDeferred.promise,
+      modelsResult: modelsDeferred.promise
     });
-    const harness = createControllerHarness([client], {
-      initialSessionMeta: {
-        model: {
-          label: 'cached-model High',
-          provider: 'anthropic',
-          id: 'cached-model',
-          reasoning: true,
-          thinkingLevel: 'high'
-        },
-        modelOptions: [
-          { provider: 'anthropic', id: 'cached-model', name: 'Cached Model', reasoning: true }
-        ],
-        contextUsage: {
-          label: '42%',
-          title: 'Cached context usage',
-          level: 'low'
-        }
-      }
-    });
+    const harness = createControllerHarness([client]);
 
-    await harness.controller.handleWebviewMessage({ type: 'ready' });
+    const ready = harness.controller.handleWebviewMessage({ type: 'ready' });
     await flushPromises();
 
-    assert.strictEqual(harness.states[0].modelLabel, 'cached-model High');
-    assert.strictEqual(harness.states[0].contextUsageLabel, '42%');
-    assert.deepStrictEqual(harness.states[0].modelOptions, [
-      { provider: 'anthropic', id: 'cached-model', name: 'Cached Model', reasoning: true }
-    ]);
+    assert.strictEqual(lastState(harness).modelLabel, '');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '');
+    assert.deepStrictEqual(lastState(harness).modelOptions, []);
     assert.strictEqual(lastState(harness).metadataRefreshing, true);
+    assert.strictEqual(lastState(harness).sessionLoading, true);
     assert.strictEqual(harness.createCalls, 1);
+
+    stateDeferred.resolve({
+      model: { provider: 'anthropic', id: 'live-model', reasoning: true },
+      thinkingLevel: 'high'
+    });
+    statsDeferred.resolve({ contextUsage: { tokens: 0, contextWindow: 1000, percent: 0 } });
+    modelsDeferred.resolve([{ provider: 'anthropic', id: 'live-model', name: 'Live Model', reasoning: true }]);
+    await ready;
+    await flushPromises();
+
+    assert.strictEqual(lastState(harness).modelLabel, 'live-model High');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '0%');
+    assert.strictEqual(lastState(harness).metadataRefreshing, false);
+    assert.strictEqual(lastState(harness).sessionLoading, undefined);
+
+    // Passive refreshes on an already-initialized session must not re-enter sessionLoading.
+    const nextStateDeferred = createDeferred<PiSessionState>();
+    client.stateResult = nextStateDeferred.promise;
+    const passiveRefresh = harness.controller.refreshSessionMeta({ startClient: true, force: true });
+    await flushPromises();
+
+    assert.strictEqual(lastState(harness).metadataRefreshing, true);
+    assert.strictEqual(lastState(harness).sessionLoading, undefined);
+
+    nextStateDeferred.resolve({
+      model: { provider: 'anthropic', id: 'live-model', reasoning: true },
+      thinkingLevel: 'high'
+    });
+    await passiveRefresh;
     harness.controller.dispose();
   });
 
@@ -2763,7 +2775,6 @@ suite('TaurenChatController', () => {
       { role: 'system', text: 'Reloaded keybindings, extensions, skills, prompts, and themes.' }
     ]);
     assert.strictEqual(lastState(harness).modelId, 'claude-test');
-    assert.strictEqual(lastState(harness).startupResourcesReloadRevision, 1);
     assert.deepStrictEqual(lastState(harness).slashCommands, [
       { name: 'skill:new-skill', description: 'Newly added skill', source: 'skill', location: 'project', path: undefined }
     ]);
@@ -2924,7 +2935,7 @@ suite('TaurenChatController', () => {
     harness.controller.dispose();
   });
 
-  test('starting a new session keeps model metadata visible while live refresh runs', async () => {
+  test('starting a new session clears prior session metadata and shows loading state while live refresh runs', async () => {
     const secondStateDeferred = createDeferred<PiSessionState>();
     const secondStatsDeferred = createDeferred<PiSessionStats>();
     const secondModelsDeferred = createDeferred<PiModel[]>();
@@ -2959,15 +2970,15 @@ suite('TaurenChatController', () => {
 
     assert.strictEqual(firstClient.disposed, true);
     assert.strictEqual(harness.createCalls, 2);
-    assert.strictEqual(lastState(harness).modelProvider, 'openai');
-    assert.strictEqual(lastState(harness).modelId, 'first-model');
+    assert.strictEqual(lastState(harness).modelLabel, '');
+    assert.strictEqual(lastState(harness).modelProvider, '');
+    assert.strictEqual(lastState(harness).modelId, '');
     assert.strictEqual(lastState(harness).modelReasoning, false);
-    assert.strictEqual(lastState(harness).thinkingLevel, 'off');
-    assert.deepStrictEqual(lastState(harness).modelOptions, [
-      { provider: 'openai', id: 'first-model', name: 'First Model', reasoning: false }
-    ]);
+    assert.strictEqual(lastState(harness).thinkingLevel, '');
+    assert.deepStrictEqual(lastState(harness).modelOptions, []);
     assert.strictEqual(lastState(harness).contextUsageLabel, '');
     assert.strictEqual(lastState(harness).metadataRefreshing, true);
+    assert.strictEqual(lastState(harness).sessionLoading, true);
     assert.strictEqual(secondClient.stateCalls, 1);
     assert.strictEqual(secondClient.modelsCalls, 1);
     assert.strictEqual(secondClient.statsCalls, 1);
@@ -2989,6 +3000,7 @@ suite('TaurenChatController', () => {
       { provider: 'anthropic', id: 'second-model', name: 'Second Model', reasoning: true }
     ]);
     assert.strictEqual(lastState(harness).metadataRefreshing, false);
+    assert.strictEqual(lastState(harness).sessionLoading, undefined);
     harness.controller.dispose();
   });
 
@@ -3001,10 +3013,7 @@ suite('TaurenChatController', () => {
       statsResult: statsDeferred.promise,
       modelsResult: modelsDeferred.promise
     });
-    const cachedSessionChanges: TaurenChatSessionMetaSnapshot[] = [];
-    const harness = createControllerHarness([client], {
-      onSessionMetaChange: (metadata) => cachedSessionChanges.push(metadata)
-    });
+    const harness = createControllerHarness([client]);
 
     const refresh = harness.controller.handleWebviewMessage({ type: 'refreshMetadata' });
     await flushPromises();
@@ -3013,6 +3022,7 @@ suite('TaurenChatController', () => {
     assert.strictEqual(client.statsCalls, 1);
     assert.strictEqual(client.modelsCalls, 1);
     assert.strictEqual(lastState(harness).metadataRefreshing, true);
+    assert.strictEqual(lastState(harness).sessionLoading, true);
 
     statsDeferred.resolve({ contextUsage: { tokens: 600, contextWindow: 1000 } });
     await flushPromises();
@@ -3029,13 +3039,6 @@ suite('TaurenChatController', () => {
     assert.strictEqual(lastState(harness).modelId, 'fast-model');
     assert.strictEqual(lastState(harness).modelLabel, 'fast-model High');
     assert.deepStrictEqual(lastState(harness).modelOptions, []);
-    assert.deepStrictEqual(cachedSessionChanges[cachedSessionChanges.length - 1].model, {
-      label: 'fast-model High',
-      provider: 'anthropic',
-      id: 'fast-model',
-      reasoning: true,
-      thinkingLevel: 'high'
-    });
 
     modelsDeferred.resolve([{ provider: 'anthropic', id: 'fast-model', name: 'Fast Model', reasoning: true }]);
     await refresh;
@@ -3045,6 +3048,7 @@ suite('TaurenChatController', () => {
     ]);
     assert.strictEqual(lastState(harness).contextUsageLabel, '60%');
     assert.strictEqual(lastState(harness).metadataRefreshing, false);
+    assert.strictEqual(lastState(harness).sessionLoading, undefined);
     harness.controller.dispose();
   });
 
@@ -3799,9 +3803,7 @@ type ControllerHarnessOptions = {
   extensionUi?: TaurenChatControllerOptions['extensionUi'];
   inputSecret?: TaurenChatControllerOptions['inputSecret'];
   stateScheduler?: StatePublisherScheduler;
-  initialSessionMeta?: TaurenChatSessionMetaSnapshot;
   initialSessionFile?: string;
-  onSessionMetaChange?: (metadata: TaurenChatSessionMetaSnapshot) => void;
   onSessionFileChange?: (sessionFile: string | undefined) => void;
   listSessions?: (cwd: string | undefined, currentSessionFile: string | undefined) => Promise<WebviewSessionItem[]>;
   restartOpenSessions?: () => Promise<number>;
@@ -3850,9 +3852,7 @@ function createControllerHarness(
     extensionUi: options.extensionUi,
     inputSecret: options.inputSecret,
     stateScheduler: options.stateScheduler,
-    initialSessionMeta: options.initialSessionMeta,
     initialSessionFile: options.initialSessionFile,
-    onSessionMetaChange: options.onSessionMetaChange,
     onSessionFileChange: options.onSessionFileChange,
     listSessions: options.listSessions,
     restartOpenSessions: options.restartOpenSessions,

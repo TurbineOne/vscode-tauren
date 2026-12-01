@@ -16,8 +16,6 @@ import type {
   PiEvent
 } from '../../pi/types';
 import {
-  applyStartupResourcesCache,
-  createStartupResourcesCache,
   initialWebviewState,
   parseWebviewStateMessage
 } from '../../webview/state';
@@ -1460,12 +1458,17 @@ suite('TaurenSessionManager', () => {
     harness.manager.dispose();
   });
 
-  test('new session updates Welcome to Tauren startup resources when skills change', async () => {
+  test('new session shows loading state without stale metadata or startup resources until the new session resolves', async () => {
     let resolveUpdatedResources!: (value: PiStartupResources) => void;
     const updatedResourcesPromise = new Promise<PiStartupResources>((resolve) => {
       resolveUpdatedResources = resolve;
     });
     const firstClient = new FakePiClient({
+      state: {
+        model: { provider: 'anthropic', id: 'old-model', reasoning: true },
+        thinkingLevel: 'high'
+      },
+      stats: { contextUsage: { tokens: 230, contextWindow: 1000, percent: 23 } },
       startupResources: { sections: [{ name: 'Skills', items: ['old-skill'] }] }
     });
     const secondClient = new FakePiClient({
@@ -1476,15 +1479,11 @@ suite('TaurenSessionManager', () => {
     });
     const harness = createManagerHarness([firstClient, secondClient, thirdClient]);
 
-    let cache = createStartupResourcesCache();
     let webviewState = initialWebviewState;
     const syncWebview = (): void => {
       while (harness.states.length > 0) {
         const message = harness.states.shift()!;
-        const parsed = parseWebviewStateMessage(message, webviewState);
-        const cached = applyStartupResourcesCache(parsed, cache);
-        webviewState = cached.state;
-        cache = cached.cache;
+        webviewState = parseWebviewStateMessage(message, webviewState);
       }
     };
 
@@ -1492,25 +1491,31 @@ suite('TaurenSessionManager', () => {
     await flushPromises();
     syncWebview();
 
+    assert.strictEqual(webviewState.sessionLoading, false);
+    assert.strictEqual(webviewState.contextUsageLabel, '23%');
     assert.deepStrictEqual(webviewState.startupResources, [{ name: 'Skills', items: ['old-skill'] }]);
 
     await harness.manager.handleWebviewMessage({ type: 'newSession' });
     await flushPromises();
     syncWebview();
 
-    // While the new session's startup resources are still in flight, keep the placeholder.
-    assert.deepStrictEqual(webviewState.startupResources, [{ name: 'Skills', items: ['old-skill'] }]);
+    // While the new session's startup resources are still in flight, show loading rather than stale data.
+    assert.strictEqual(webviewState.sessionLoading, true);
+    assert.strictEqual(webviewState.contextUsageLabel, '');
+    assert.deepStrictEqual(webviewState.startupResources, []);
 
     resolveUpdatedResources({ sections: [{ name: 'Skills', items: ['new-skill-a', 'new-skill-b'] }] });
     await flushPromises();
     syncWebview();
 
+    assert.strictEqual(webviewState.sessionLoading, false);
     assert.deepStrictEqual(webviewState.startupResources, [{ name: 'Skills', items: ['new-skill-a', 'new-skill-b'] }]);
 
     await harness.manager.handleWebviewMessage({ type: 'newSession' });
     await flushPromises();
     syncWebview();
 
+    assert.strictEqual(webviewState.sessionLoading, false);
     assert.deepStrictEqual(webviewState.startupResources, []);
     harness.manager.dispose();
   });
@@ -1711,6 +1716,7 @@ class FakePiClient implements PiClient {
 
   public constructor(private readonly options: {
     state?: PiSessionState;
+    stats?: PiSessionStats;
     startupResources?: PiStartupResources | Promise<PiStartupResources>;
   } = {}) {
     if (options.startupResources !== undefined) {
@@ -1761,7 +1767,7 @@ class FakePiClient implements PiClient {
   }
 
   public async getSessionStats(): Promise<PiSessionStats> {
-    return {};
+    return this.options.stats ?? {};
   }
 
   public async getAvailableModels(): Promise<{ models?: PiModel[] }> {

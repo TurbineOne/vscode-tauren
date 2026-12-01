@@ -47,7 +47,6 @@ import {
   createOriginPromptContext,
   createTraceOriginInputs
 } from './origin/originPromptContext';
-import { readCachedSessionMeta, writeCachedSessionMeta } from './metadata/cache';
 import { readSessionJsonlHeaderCwdSync } from './pi/sessionJsonl';
 import { getPiStartupCwdState, isSafeWorkspaceCwd, getUnsafeCwdReason } from './workspace/cwdSafety';
 import {
@@ -113,8 +112,6 @@ type PendingPerfBoundary = {
   target?: string;
   timeout: ReturnType<typeof setTimeout>;
 };
-
-const quietStartupStorageKey = 'tauren.pi.quietStartup';
 
 function getSessionMetadataCacheFile(storageUri: vscode.Uri | undefined): string | undefined {
   return storageUri ? path.join(storageUri.fsPath, sessionMetadataCacheFileName) : undefined;
@@ -182,11 +179,6 @@ function formatBatchSessionDeletionDetail(targets: readonly BatchSessionDeletion
   return lines.join('\n');
 }
 
-function getQuietStartupFromStateMessage(message: WebviewStateMessage): boolean | undefined {
-  const value = message.settings?.values.quietStartup;
-  return typeof value === 'boolean' ? value : undefined;
-}
-
 export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private webviewView: vscode.WebviewView | undefined;
   private pendingInputFocus = false;
@@ -228,7 +220,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     writeLine: (line) => this.writePerfLine(line)
   });
   private readonly voiceController: VoiceController;
-  private cachedQuietStartup: boolean | undefined;
   private pendingLaneSwitch: PendingPerfBoundary | undefined;
   private pendingSessionSwitch: PendingPerfBoundary | undefined;
   private lastWebviewLane: WebviewLane = 'chat';
@@ -244,8 +235,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     private readonly sessionMetadataStorageUri?: vscode.Uri,
     private readonly voiceStorageUri?: vscode.Uri
   ) {
-    this.cachedQuietStartup = this.workspaceState?.get<boolean>(quietStartupStorageKey);
-
     const extensionUi: ExtensionUi = {
       notify: (message, notifyType) => this.showNotification(message, notifyType),
       select: (title, options) => vscode.window.showQuickPick(options, {
@@ -337,9 +326,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
         isAvailable: () => Boolean(this.webviewReady && this.webviewView),
         postMessage: (message) => this.postExtensionPromptMessage(message)
       },
-      initialSessionMeta: readCachedSessionMeta(this.workspaceState),
       initialSessionFile,
-      onSessionMetaChange: (metadata) => writeCachedSessionMeta(this.workspaceState, metadata),
       onSessionFileChange: (sessionFile) => this.writeCurrentSessionFile(sessionFile),
       loadSessionDiffSnapshot: (sessionFile) => readSessionDiffSnapshot(this.workspaceState, sessionFile),
       saveSessionDiffSnapshot: (sessionFile, snapshot) => writeSessionDiffSnapshot(this.workspaceState, sessionFile, snapshot),
@@ -554,8 +541,8 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       })
     );
 
-    this.controller.postState();
     this.refreshLiveMetadata();
+    this.controller.resyncWebviewState();
     this.controller.refreshSessionDiffStats();
     this.startContextUsagePolling();
   }
@@ -587,8 +574,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       webviewScriptUri: webviewScriptUri.toString(),
       cspSource: webviewView.webview.cspSource
     }, {
-      welcomeDismissed: this.isWelcomeDismissed(),
-      quietStartup: this.getCachedQuietStartup() === true,
       devRenderInstrumentation: this.devRenderInstrumentation,
       allowRemoteImages: getAllowRemoteImagesSetting()
     });
@@ -1276,51 +1261,14 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       this.lastWebviewLane = message.lane;
     }
 
-    const stateWithCachedQuietStartup = this.withCachedQuietStartup(message);
-
     return {
-      ...stateWithCachedQuietStartup,
+      ...message,
       customUiTheme: getCustomUiThemeSetting(),
       allowRemoteImages: getAllowRemoteImagesSetting(),
       welcomeDismissed: this.isWelcomeDismissed(),
       voice: this.voiceController.getState(),
       perfEnabled: this.debugPerformanceEnabled
     };
-  }
-
-  private withCachedQuietStartup(message: WebviewStateMessage): WebviewStateMessage {
-    const liveQuietStartup = getQuietStartupFromStateMessage(message);
-
-    if (liveQuietStartup !== undefined) {
-      this.setCachedQuietStartup(liveQuietStartup);
-      return message;
-    }
-
-    const cachedQuietStartup = this.getCachedQuietStartup();
-
-    if (cachedQuietStartup === undefined) {
-      return message;
-    }
-
-    return {
-      ...message,
-      settings: {
-        ...message.settings,
-        values: {
-          ...(message.settings?.values ?? {}),
-          quietStartup: cachedQuietStartup
-        }
-      }
-    };
-  }
-
-  private getCachedQuietStartup(): boolean | undefined {
-    return this.cachedQuietStartup;
-  }
-
-  private setCachedQuietStartup(value: boolean): void {
-    this.cachedQuietStartup = value;
-    void this.workspaceState?.update(quietStartupStorageKey, value).then(undefined, () => undefined);
   }
 
   private async dismissWelcome(): Promise<void> {

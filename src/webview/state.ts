@@ -2,16 +2,8 @@ import { normalizeDiffLineCount } from '../diff/lineCount';
 import { isSettingId, normalizeSettingValue } from '../settings/settingsRegistry';
 import { parseWebviewMessagePatch, applyWebviewMessagePatch } from '../webviewProtocol/messagePatch';
 import { parseWebviewCustomUiTheme, parseWebviewLane, parseWebviewSettingsSection } from '../webviewProtocol/values';
-import type { ChatMessage, ExtensionFooterEntry, ExtensionStatusEntry, ExtensionWidgetEntry, StartupResourceSection, WebviewState } from './types';
+import type { ChatMessage, WebviewState } from './types';
 import { isRecord } from '../shared/typeGuards';
-
-export type ProvisionalExtensionUiSnapshot = {
-  extensionFooter?: ExtensionFooterEntry;
-  extensionStatus: ExtensionStatusEntry[];
-  extensionWidgets: ExtensionWidgetEntry[];
-  footerPending: boolean;
-  widgetsPending: boolean;
-};
 
 export const initialWebviewState: WebviewState = {
   messages: [],
@@ -25,7 +17,7 @@ export const initialWebviewState: WebviewState = {
   contextUsageLabel: '',
   contextUsageTitle: '',
   contextUsageLevel: '',
-  metadataRefreshing: false,
+  metadataRefreshing: true,
   workspaceDiffStats: { addedLines: 0, removedLines: 0 },
   slashCommands: [],
   slashCommandsRefreshing: false,
@@ -37,7 +29,6 @@ export const initialWebviewState: WebviewState = {
   extensionWidgets: [],
   startupResources: [],
   startupResourcesLoaded: false,
-  startupResourcesReloadRevision: 0,
   allowRemoteImages: false,
   welcomeDismissed: false,
   promptContext: [],
@@ -60,137 +51,44 @@ export const initialWebviewState: WebviewState = {
   treeItems: [],
   treeRefreshing: false,
   treeError: '',
-  sessionLoading: false,
+  sessionLoading: true,
   voice: undefined,
   perfEnabled: false
 };
-
-export type StartupResourcesCache = {
-  initialized: boolean;
-  reloadRevision: number;
-  resources: StartupResourceSection[];
-};
-
-export function createStartupResourcesCache(): StartupResourcesCache {
-  return {
-    initialized: false,
-    reloadRevision: 0,
-    resources: []
-  };
-}
-
-/**
- * Keeps the previous startup resource sections visible as a placeholder while a
- * new session is still connecting, and replaces the cache as soon as the active
- * session finishes loading its own startup resources or completes a reload.
- */
-export function applyStartupResourcesCache(
-  nextState: WebviewState,
-  cache: StartupResourcesCache
-): { state: WebviewState; cache: StartupResourcesCache } {
-  if (nextState.startupResourcesLoaded || nextState.startupResourcesReloadRevision > cache.reloadRevision) {
-    const nextCache: StartupResourcesCache = {
-      initialized: true,
-      reloadRevision: nextState.startupResourcesReloadRevision,
-      resources: cloneStartupResources(nextState.startupResources)
-    };
-    return { state: nextState, cache: nextCache };
-  }
-
-  if (!cache.initialized || areStartupResourcesEqual(nextState.startupResources, cache.resources)) {
-    return { state: nextState, cache };
-  }
-
-  return {
-    state: {
-      ...nextState,
-      startupResources: cloneStartupResources(cache.resources)
-    },
-    cache
-  };
-}
 
 export function createOptimisticNewSessionState(previousState: WebviewState): WebviewState {
   return {
     ...previousState,
     messages: [],
     busy: false,
+    modelLabel: '',
+    modelProvider: '',
+    modelId: '',
+    modelReasoning: false,
+    thinkingLevel: '',
+    modelOptions: [],
     contextUsageLabel: '',
     contextUsageTitle: '',
     contextUsageLevel: '',
+    metadataRefreshing: true,
     workspaceDiffStats: { addedLines: 0, removedLines: 0 },
+    slashCommands: [],
+    slashCommandsRefreshing: false,
+    extensionStatus: [],
+    extensionFooter: undefined,
+    extensionWidgets: [],
+    startupResources: [],
     startupResourcesLoaded: false,
     composerPaste: undefined,
     lane: 'chat',
     chatFace: 'main',
     currentSessionFile: '',
     currentSessionName: '',
+    treeItems: [],
     treeRefreshing: false,
     treeError: '',
-    sessionLoading: false
+    sessionLoading: true
   };
-}
-
-export function createProvisionalExtensionUiSnapshot(state: WebviewState): ProvisionalExtensionUiSnapshot {
-  const hasFooterUi = hasExtensionFooterUi(state);
-
-  return {
-    extensionFooter: hasFooterUi && state.extensionFooter ? { ...state.extensionFooter } : undefined,
-    extensionStatus: state.extensionStatus.map((entry) => ({ ...entry })),
-    extensionWidgets: state.extensionWidgets.map((widget) => ({
-      ...widget,
-      lines: [...widget.lines],
-      ...(widget.blocks ? { blocks: [...widget.blocks] } : {})
-    })),
-    footerPending: shouldReserveExtensionFooter(state),
-    widgetsPending: state.extensionWidgets.length > 0
-  };
-}
-
-export function applyProvisionalExtensionUiSnapshot(
-  nextState: WebviewState,
-  snapshot: ProvisionalExtensionUiSnapshot | undefined
-): { state: WebviewState; snapshot: ProvisionalExtensionUiSnapshot | undefined } {
-  if (!snapshot) {
-    return { state: nextState, snapshot: undefined };
-  }
-
-  const footerPending = snapshot.footerPending && !hasExtensionFooterUi(nextState);
-  const widgetsPending = snapshot.widgetsPending && nextState.extensionWidgets.length === 0;
-
-  if (!footerPending && !widgetsPending) {
-    return { state: nextState, snapshot: undefined };
-  }
-
-  return {
-    state: {
-      ...nextState,
-      ...(footerPending ? {
-        extensionFooter: snapshot.extensionFooter,
-        extensionStatus: snapshot.extensionStatus
-      } : {}),
-      ...(widgetsPending ? {
-        extensionWidgets: snapshot.extensionWidgets
-      } : {})
-    },
-    snapshot: {
-      ...snapshot,
-      footerPending,
-      widgetsPending
-    }
-  };
-}
-
-export function hasPendingProvisionalExtensionUi(snapshot: ProvisionalExtensionUiSnapshot | undefined): boolean {
-  return Boolean(snapshot?.footerPending || snapshot?.widgetsPending);
-}
-
-function hasExtensionFooterUi(state: Pick<WebviewState, 'extensionFooter' | 'extensionStatus'>): boolean {
-  return state.extensionFooter !== undefined || state.extensionStatus.length > 0;
-}
-
-function shouldReserveExtensionFooter(state: WebviewState): boolean {
-  return state.settings.values['tauren.extensions.statusBarEnabled'] !== false && hasExtensionFooterUi(state);
 }
 
 export function parseWebviewStateMessage(data: unknown, previousState?: WebviewState): WebviewState {
@@ -224,7 +122,6 @@ export function parseWebviewStateMessage(data: unknown, previousState?: WebviewS
     extensionWidgets: parseExtensionWidgets(record.extensionWidgets),
     startupResources,
     startupResourcesLoaded,
-    startupResourcesReloadRevision: parseNonNegativeInteger(record.startupResourcesReloadRevision, 0),
     allowRemoteImages: typeof record.allowRemoteImages === 'boolean' ? record.allowRemoteImages : false,
     welcomeDismissed: Boolean(record.welcomeDismissed),
     promptContext: Array.isArray(record.promptContext) ? record.promptContext : [],
@@ -524,24 +421,6 @@ function isExtensionWidgetEntry(value: unknown): value is WebviewState['extensio
 
 function parseNonNegativeInteger(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : fallback;
-}
-
-function cloneStartupResources(resources: StartupResourceSection[]): StartupResourceSection[] {
-  return resources.map((section) => ({
-    name: section.name,
-    items: section.items.slice()
-  }));
-}
-
-function areStartupResourcesEqual(left: StartupResourceSection[], right: StartupResourceSection[]): boolean {
-  return left.length === right.length
-    && left.every((section, index) => {
-      const other = right[index];
-      return other
-        && section.name === other.name
-        && section.items.length === other.items.length
-        && section.items.every((item, itemIndex) => item === other.items[itemIndex]);
-    });
 }
 
 function parseStartupResources(value: unknown): WebviewState['startupResources'] {

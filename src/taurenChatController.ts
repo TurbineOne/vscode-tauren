@@ -47,7 +47,6 @@ import { getAgentRuntimeWorkingText } from './shared/agentRuntimeLabels';
 import { isRecord } from './shared/typeGuards';
 
 export type { TaurenChatControllerOptions } from './controller/types';
-export type { TaurenChatSessionMetaSnapshot } from './metadata/sessionMetadata';
 
 export type { PiPromptContextAttachment, PiPromptContextInput } from './prompt/types';
 
@@ -80,7 +79,6 @@ export class TaurenChatController {
   private readonly statePublisher: StatePublisher<WebviewStateMessage>;
   private readonly postedChatSyncByMessage = new WeakMap<WebviewStateMessage, PostedWebviewChatSync>();
   private lastPostedChatSync: PostedWebviewChatSync | undefined;
-  private startupResourcesReloadRevision = 0;
   private reconnectInFlight: Promise<void> | undefined;
   private pendingRecoveryClient: AgentClient | undefined;
   private workspaceWaitingNoticeAdded = false;
@@ -175,8 +173,6 @@ export class TaurenChatController {
     });
 
     this.sessionMetadata = new SessionMetadataState({
-      initialSessionMeta: options.initialSessionMeta,
-      onChange: (metadata) => this.options.onSessionMetaChange?.(metadata),
       postState: () => this.postState()
     });
     this.sessionMetadataRefresh = new SessionMetadataRefreshController({
@@ -209,17 +205,11 @@ export class TaurenChatController {
       refreshSlashCommands: (refreshOptions) => this.refreshSlashCommands(refreshOptions),
       adoptReplacedSession: (adoptOptions) => this.sessionHistory.adoptReplacedSession(adoptOptions),
       setComposerText: (text) => this.setPendingComposerText(text),
-      restartClientForReload: (sessionFile) => {
-        this.clientManager.setNextSessionFile(sessionFile);
-        this.disposeClient();
-      },
+      restartClientForReload: (sessionFile) => this.restartClient(sessionFile),
       restartClient: (sessionFile) => this.restartClient(sessionFile),
       reloadOpenSessions: options.reloadOpenSessions,
       restartOpenSessions: options.restartOpenSessions,
       hasBusyOpenSession: options.hasBusyOpenSession,
-      markStartupResourcesReloaded: () => {
-        this.startupResourcesReloadRevision += 1;
-      },
       getHotkeysMarkdown: options.getHotkeysMarkdown,
       showSettings: (section) => this.showSettings(section),
       showLoginSettings: (mode) => this.showLoginSettings(mode),
@@ -300,7 +290,6 @@ export class TaurenChatController {
       if (!isCurrent()) {
         return;
       }
-      this.startupResourcesReloadRevision += 1;
       if (announce) {
         this.session.addSystemMessage('Reconnected to the backend and restored session history. Interrupted work was not replayed.');
       }
@@ -336,8 +325,12 @@ export class TaurenChatController {
   }
 
   public restartClient(sessionFile: string | undefined): void {
+    this.sessionMetadataRefresh.invalidate();
+    this.resetSessionMeta();
+    this.sessionMetadata.resetSlashCommands();
     this.clientManager.setNextSessionFile(sessionFile);
     this.disposeClient();
+    this.postState();
   }
 
   public async handleWebviewMessage(message: WebviewMessage): Promise<void> {
@@ -836,7 +829,6 @@ export class TaurenChatController {
       slashCommandsRefreshing: metadataState.slashCommandsRefreshing,
       startupResources: metadataState.startupResources,
       startupResourcesLoaded: metadataState.startupResourcesLoaded,
-      startupResourcesReloadRevision: this.startupResourcesReloadRevision,
       outputColors: this.options.getOutputColors?.() ?? true,
       animationsEnabled: this.options.getAnimationsEnabled?.() ?? true,
       customUiTheme: this.options.getCustomUiTheme?.() ?? 'default',
@@ -853,7 +845,9 @@ export class TaurenChatController {
       metadataRefreshing: metadataState.metadataRefreshing,
       workspaceDiffStats: this.sessionDiffController.getStats(),
       navigation: this.navigation.getWebviewState(),
-      sessionView: this.sessionView.getWebviewState(this.sessionHistory.isLoading),
+      sessionView: this.sessionView.getWebviewState(
+        this.sessionHistory.isLoading || this.sessionMetadata.isInitialMetadataLoading
+      ),
       settingsView: this.settingsView.getWebviewState(),
       ...(hasAuthStatePayload(this.authState) ? { auth: this.authState } : {}),
       ...(this.options.voiceController ? { voice: this.options.voiceController.getState() } : {}),
@@ -1335,7 +1329,6 @@ export class TaurenChatController {
     this.resetReadyScriptArming();
     this.resetSessionMeta();
     this.sessionMetadata.resetSlashCommands();
-    this.startupResourcesReloadRevision += 1;
     this.session.addSystemMessage(`Workspace changed to ${cwd}. Restarting Pi engine for the new workspace.`);
     this.postState();
     void this.refreshSessionMeta({ startClient: true, force: true });
@@ -1524,8 +1517,7 @@ export class TaurenChatController {
   }
 
   private resetSessionMeta(): void {
-    this.sessionMetadata.resetContextUsage();
-    this.sessionMetadata.resetStartupResources();
+    this.sessionMetadata.resetAll();
   }
 
   private disposeClient(): void {

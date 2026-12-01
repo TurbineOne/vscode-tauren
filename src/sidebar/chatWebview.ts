@@ -391,7 +391,6 @@ export function createWebviewStateMessage({
   extensionWidgets = [],
   startupResources = [],
   startupResourcesLoaded = false,
-  startupResourcesReloadRevision = 0,
   allowRemoteImages = false,
   welcomeDismissed,
   promptContext = [],
@@ -447,10 +446,6 @@ export function createWebviewStateMessage({
 
   if (startupResourcesLoaded) {
     message.startupResourcesLoaded = true;
-  }
-
-  if (startupResourcesReloadRevision > 0) {
-    message.startupResourcesReloadRevision = Math.max(0, Math.floor(startupResourcesReloadRevision));
   }
 
   if (!includeMessages) {
@@ -642,7 +637,7 @@ ${chatWebviewStyles}
     <div class="tauren-chat-surface" aria-label="Tauren chat surface">
       <div class="tauren-chat-surface__face tauren-chat-surface__main">
         <section class="messages" aria-live="polite" aria-label="Tauren conversation">
-${createInitialEmptyStateHtml(Boolean(options.welcomeDismissed), Boolean(options.quietStartup))}
+${createInitialEmptyStateHtml()}
         </section>
         <section class="custom-ui" aria-label="Pi extension UI" role="dialog" tabindex="0" hidden>
           <div class="custom-ui__header">
@@ -762,28 +757,11 @@ ${createInitialEmptyStateHtml(Boolean(options.welcomeDismissed), Boolean(options
 </html>`;
 }
 
-function createInitialEmptyStateHtml(welcomeDismissed: boolean, quietStartup: boolean): string {
-  if (quietStartup) {
-    return '';
-  }
-
-  if (welcomeDismissed) {
-    return '      <p class="empty-state">Ask Tauren about this workspace.</p>';
-  }
-
-  return /* html */ `      <div class="empty-state empty-state--welcome">
-        <h2 class="empty-state__title">Welcome to Tauren</h2>
-        <p>Ask Tauren about this workspace, review code, plan changes, or make edits.</p>
-        <p>Type / for commands, or add a file/selection as context from the editor.</p>
-        <p class="empty-state__try-label">Try:</p>
-        <ul class="empty-state__prompts">
-          <li>Explain how this workspace is structured</li>
-          <li>Review the current file for bugs</li>
-          <li>Plan the changes before editing</li>
-          <li>Write tests for this behavior</li>
-        </ul>
-        <button class="empty-state__dismiss" type="button" data-dismiss-welcome>Don't show again</button>
-      </div>`;
+function createInitialEmptyStateHtml(): string {
+  return /* html */ `      <p class="empty-state empty-state--loading" role="status" aria-live="polite" aria-atomic="true">
+        <span class="status__spinner" aria-hidden="true"></span>
+        <span>Loading session…</span>
+      </p>`;
 }
 
 function cloneVoiceState(voice: NonNullable<CreateWebviewStateMessageOptions['voice']>): NonNullable<CreateWebviewStateMessageOptions['voice']> {

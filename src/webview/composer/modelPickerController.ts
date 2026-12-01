@@ -41,17 +41,33 @@ export class ModelPickerController {
     this.focusControl(1);
   }
 
-  public syncLabel(label: string, tooltipText: string, busy: boolean, metadataRefreshing: boolean): void {
+  public syncLabel(
+    label: string,
+    tooltipText: string,
+    busy: boolean,
+    metadataRefreshing: boolean,
+    loading = false
+  ): void {
+    const children: Node[] = [];
+    if (loading) {
+      this.closeMenu();
+      const spinner = document.createElement('span');
+      spinner.className = 'status__spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      children.push(spinner);
+    }
+
     const modelLabel = document.createElement('span');
     modelLabel.className = 'composer__model-label';
     modelLabel.textContent = label;
     const tooltip = createTooltipElement(tooltipText);
-    this.options.modelElement.replaceChildren(modelLabel, tooltip);
-    this.options.modelElement.className = 'composer__model';
+    children.push(modelLabel, tooltip);
+    this.options.modelElement.replaceChildren(...children);
+    this.options.modelElement.className = loading ? 'composer__model composer__model--loading' : 'composer__model';
     this.options.modelElement.setAttribute('aria-label', tooltipText);
-    this.options.modelElement.disabled = busy;
-    this.options.modelElement.setAttribute('aria-busy', metadataRefreshing ? 'true' : 'false');
-    this.options.modelMenuElement?.setAttribute('aria-busy', metadataRefreshing ? 'true' : 'false');
+    this.options.modelElement.disabled = busy || loading;
+    this.options.modelElement.setAttribute('aria-busy', metadataRefreshing || loading ? 'true' : 'false');
+    this.options.modelMenuElement?.setAttribute('aria-busy', metadataRefreshing || loading ? 'true' : 'false');
 
     this.syncModelSelect();
     this.syncThinkingSelect();

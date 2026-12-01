@@ -109,7 +109,6 @@ export type WebviewState = {
   extensionWidgets: ExtensionWidgetEntry[];
   startupResources: StartupResourceSection[];
   startupResourcesLoaded: boolean;
-  startupResourcesReloadRevision: number;
   allowRemoteImages: boolean;
   welcomeDismissed: boolean;
   promptContext: PromptContextAttachment[];

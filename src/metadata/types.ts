@@ -15,13 +15,6 @@ export type TaurenChatContextUsage = {
   level: string;
 };
 
-export type TaurenChatSessionMetaSnapshot = {
-  model?: TaurenChatModelMeta;
-  modelOptions?: WebviewModelOption[];
-  contextUsage?: TaurenChatContextUsage;
-  activePersonaLabel?: string;
-};
-
 export type PiRuntimeSettingsMeta = Partial<Record<PiSettingId, SettingValue>>;
 
 export type SessionMetadataWebviewState = {
@@ -41,9 +34,4 @@ export type SessionMetadataWebviewState = {
   startupResourcesLoaded: boolean;
   piSettings: PiRuntimeSettingsMeta;
   activePersonaLabel: string;
-};
-
-export type SessionMetadataCacheStorage = {
-  get<T>(key: string): T | undefined;
-  update(key: string, value: unknown): PromiseLike<void> | void;
 };

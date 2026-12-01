@@ -1,19 +1,18 @@
 import * as assert from 'assert';
 import {
-  applyProvisionalExtensionUiSnapshot,
-  applyStartupResourcesCache,
   createOptimisticNewSessionState,
-  createProvisionalExtensionUiSnapshot,
-  createStartupResourcesCache,
-  hasPendingProvisionalExtensionUi,
   initialWebviewState,
   parseWebviewStateMessage
 } from '../../webview/state';
 
 suite('Webview state helpers', () => {
-  test('initial state uses chat defaults', () => {
+  test('initial state uses chat loading defaults without cached session metadata', () => {
     assert.deepStrictEqual(initialWebviewState.messages, []);
     assert.strictEqual(initialWebviewState.busy, false);
+    assert.strictEqual(initialWebviewState.modelLabel, '');
+    assert.strictEqual(initialWebviewState.contextUsageLabel, '');
+    assert.strictEqual(initialWebviewState.metadataRefreshing, true);
+    assert.strictEqual(initialWebviewState.sessionLoading, true);
     assert.deepStrictEqual(initialWebviewState.workspaceDiffStats, { addedLines: 0, removedLines: 0 });
     assert.strictEqual(initialWebviewState.lane, 'chat');
     assert.strictEqual(initialWebviewState.chatFace, 'main');
@@ -22,7 +21,6 @@ suite('Webview state helpers', () => {
     assert.deepStrictEqual(initialWebviewState.extensionStatus, []);
     assert.deepStrictEqual(initialWebviewState.startupResources, []);
     assert.strictEqual(initialWebviewState.startupResourcesLoaded, false);
-    assert.strictEqual(initialWebviewState.startupResourcesReloadRevision, 0);
     assert.strictEqual(initialWebviewState.allowRemoteImages, false);
     assert.strictEqual(initialWebviewState.welcomeDismissed, false);
     assert.deepStrictEqual(initialWebviewState.auth, { providers: [] });
@@ -50,7 +48,6 @@ suite('Webview state helpers', () => {
       customUiTheme: 'modern',
       extensionStatus: [{ key: 'plan-mode', text: 'Planning', extra: 'ignored' }],
       startupResources: [{ name: 'Context', items: ['AGENTS.md', '', 1] }, { name: '', items: ['ignored'] }],
-      startupResourcesReloadRevision: 2,
       allowRemoteImages: false,
       welcomeDismissed: true,
       promptContext: [{ id: 'context-1', kind: 'file', label: 'file.ts', title: 'src/file.ts' }],
@@ -103,7 +100,6 @@ suite('Webview state helpers', () => {
     assert.strictEqual(parsed.customUiTheme, 'modern');
     assert.deepStrictEqual(parsed.extensionStatus, [{ key: 'plan-mode', text: 'Planning' }]);
     assert.deepStrictEqual(parsed.startupResources, [{ name: 'Context', items: ['AGENTS.md'] }]);
-    assert.strictEqual(parsed.startupResourcesReloadRevision, 2);
     assert.strictEqual(parsed.allowRemoteImages, false);
     assert.strictEqual(parsed.welcomeDismissed, true);
     assert.deepStrictEqual(parsed.auth.providers[0], {
@@ -174,18 +170,22 @@ suite('Webview state helpers', () => {
     assert.strictEqual(parsed.messages[1].text, 'Next');
   });
 
-  test('creates optimistic new session state while preserving provisional extension UI', () => {
+  test('creates optimistic new session loading state without preserving cached session metadata or extension UI', () => {
     const previous = parseWebviewStateMessage({
       messages: [{ role: 'assistant', text: 'Working response' }],
       busy: true,
       modelLabel: 'gpt-test',
       modelProvider: 'openai',
       modelId: 'gpt-test',
+      modelReasoning: true,
+      thinkingLevel: 'high',
+      modelOptions: [{ provider: 'openai', id: 'gpt-test', name: 'GPT Test', reasoning: true }],
       contextUsageLabel: '50%',
       contextUsageTitle: 'half full',
       contextUsageLevel: 'medium',
       workspaceDiffStats: { addedLines: 5, removedLines: 2 },
       extensionFooter: { line: 'Footer line' },
+      extensionStatus: [{ key: 'status-1', text: 'Old status' }],
       extensionWidgets: [{ key: 'widget-1', placement: 'aboveEditor', lines: ['Widget line'] }],
       startupResources: [{ name: 'Skills', items: ['old-skill'] }],
       startupResourcesLoaded: true,
@@ -193,7 +193,7 @@ suite('Webview state helpers', () => {
       lane: 'sessions',
       currentSessionFile: '/session.jsonl',
       currentSessionName: 'Old session',
-      sessionLoading: true
+      sessionLoading: false
     });
 
     const optimistic = createOptimisticNewSessionState(previous);
@@ -206,90 +206,18 @@ suite('Webview state helpers', () => {
     assert.strictEqual(optimistic.currentSessionName, '');
     assert.deepStrictEqual(optimistic.workspaceDiffStats, { addedLines: 0, removedLines: 0 });
     assert.strictEqual(optimistic.contextUsageLabel, '');
-    assert.strictEqual(optimistic.sessionLoading, false);
-    assert.strictEqual(optimistic.modelLabel, 'gpt-test');
-    assert.deepStrictEqual(optimistic.startupResources, [{ name: 'Skills', items: ['old-skill'] }]);
+    assert.strictEqual(optimistic.sessionLoading, true);
+    assert.strictEqual(optimistic.metadataRefreshing, true);
+    assert.strictEqual(optimistic.modelLabel, '');
+    assert.strictEqual(optimistic.modelProvider, '');
+    assert.strictEqual(optimistic.modelId, '');
+    assert.deepStrictEqual(optimistic.modelOptions, []);
+    assert.deepStrictEqual(optimistic.startupResources, []);
     assert.strictEqual(optimistic.startupResourcesLoaded, false);
     assert.deepStrictEqual(optimistic.promptContext, previous.promptContext);
-    assert.deepStrictEqual(optimistic.extensionFooter, { line: 'Footer line' });
-    assert.deepStrictEqual(optimistic.extensionWidgets, [{ key: 'widget-1', placement: 'aboveEditor', lines: ['Widget line'] }]);
-  });
-
-  test('does not reserve a provisional footer when no footer UI is present', () => {
-    const snapshot = createProvisionalExtensionUiSnapshot(parseWebviewStateMessage({ messages: [], busy: false }));
-    const liveWithoutFooter = parseWebviewStateMessage({ messages: [], busy: false });
-
-    const preserved = applyProvisionalExtensionUiSnapshot(liveWithoutFooter, snapshot);
-
-    assert.strictEqual(hasPendingProvisionalExtensionUi(preserved.snapshot), false);
-    assert.strictEqual(preserved.state.extensionFooter, undefined);
-    assert.deepStrictEqual(preserved.state.extensionStatus, []);
-  });
-
-  test('keeps provisional extension UI until live UI replaces it', () => {
-    const provisionalSource = parseWebviewStateMessage({
-      extensionFooter: { line: 'Old footer' },
-      extensionStatus: [{ key: 'status-1', text: 'Old status' }],
-      extensionWidgets: [{ key: 'widget-1', placement: 'belowEditor', lines: ['Old widget'] }]
-    });
-    const snapshot = createProvisionalExtensionUiSnapshot(provisionalSource);
-    const liveWithoutExtensionUi = parseWebviewStateMessage({ messages: [], busy: false });
-
-    const preserved = applyProvisionalExtensionUiSnapshot(liveWithoutExtensionUi, snapshot);
-
-    assert.strictEqual(hasPendingProvisionalExtensionUi(preserved.snapshot), true);
-    assert.deepStrictEqual(preserved.state.extensionFooter, { line: 'Old footer' });
-    assert.deepStrictEqual(preserved.state.extensionStatus, [{ key: 'status-1', text: 'Old status' }]);
-    assert.deepStrictEqual(preserved.state.extensionWidgets, [{ key: 'widget-1', placement: 'belowEditor', lines: ['Old widget'] }]);
-
-    const liveWithFooter = parseWebviewStateMessage({
-      extensionFooter: { line: 'New footer' },
-      extensionWidgets: [{ key: 'widget-2', placement: 'aboveEditor', lines: ['New widget'] }]
-    });
-    const replaced = applyProvisionalExtensionUiSnapshot(liveWithFooter, preserved.snapshot);
-
-    assert.strictEqual(replaced.snapshot, undefined);
-    assert.deepStrictEqual(replaced.state.extensionFooter, { line: 'New footer' });
-    assert.deepStrictEqual(replaced.state.extensionWidgets, [{ key: 'widget-2', placement: 'aboveEditor', lines: ['New widget'] }]);
-  });
-
-  test('keeps cached startup resources while a new session is loading and replaces them once loaded', () => {
-    let cache = createStartupResourcesCache();
-    const initial = parseWebviewStateMessage({
-      startupResources: [{ name: 'Skills', items: ['old-skill'] }],
-      startupResourcesLoaded: true
-    });
-
-    let result = applyStartupResourcesCache(initial, cache);
-    cache = result.cache;
-
-    assert.strictEqual(cache.initialized, true);
-    assert.deepStrictEqual(result.state.startupResources, [{ name: 'Skills', items: ['old-skill'] }]);
-
-    // New session posts state before getStartupResources() resolves.
-    result = applyStartupResourcesCache(parseWebviewStateMessage({}, result.state), cache);
-    cache = result.cache;
-
-    assert.strictEqual(result.state.startupResourcesLoaded, false);
-    assert.deepStrictEqual(result.state.startupResources, [{ name: 'Skills', items: ['old-skill'] }]);
-
-    // New session finishes loading updated skills without needing a /reload revision bump.
-    result = applyStartupResourcesCache(parseWebviewStateMessage({
-      startupResources: [{ name: 'Skills', items: ['new-skill'] }],
-      startupResourcesLoaded: true
-    }, result.state), cache);
-    cache = result.cache;
-
-    assert.deepStrictEqual(cache.resources, [{ name: 'Skills', items: ['new-skill'] }]);
-    assert.deepStrictEqual(result.state.startupResources, [{ name: 'Skills', items: ['new-skill'] }]);
-
-    // New session or reload that resolves with zero startup resources clears the cached list.
-    result = applyStartupResourcesCache(parseWebviewStateMessage({
-      startupResourcesLoaded: true
-    }, result.state), cache);
-
-    assert.deepStrictEqual(result.cache.resources, []);
-    assert.deepStrictEqual(result.state.startupResources, []);
+    assert.strictEqual(optimistic.extensionFooter, undefined);
+    assert.deepStrictEqual(optimistic.extensionStatus, []);
+    assert.deepStrictEqual(optimistic.extensionWidgets, []);
   });
 
   test('falls back for malformed fields', () => {

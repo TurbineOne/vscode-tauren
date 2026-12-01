@@ -15,15 +15,9 @@ import { TranscriptSearchController } from './messages/transcriptSearch';
 import { SessionViewController } from './sessions/sessionView';
 import { SettingsPaneController } from './settings/settingsPane';
 import {
-  applyProvisionalExtensionUiSnapshot,
-  applyStartupResourcesCache,
   createOptimisticNewSessionState,
-  createProvisionalExtensionUiSnapshot,
-  createStartupResourcesCache,
-  hasPendingProvisionalExtensionUi,
   initialWebviewState,
-  parseWebviewStateMessage,
-  type ProvisionalExtensionUiSnapshot
+  parseWebviewStateMessage
 } from './state';
 import type { VoiceState } from '../voice/types';
 import type { WebviewPerfEventName, WebviewScrollCommand } from '../webviewProtocol/types';
@@ -151,8 +145,6 @@ const busySubmitHomeMarker = document.createComment('busy-submit-home');
 busySubmitElement.after(busySubmitHomeMarker);
 const widgetDimensionSignatures = new Map<string, string>();
 let footerDimensionSignature = '';
-let provisionalExtensionUiSnapshot: ProvisionalExtensionUiSnapshot | undefined;
-let startupResourcesCache = createStartupResourcesCache();
 
 let sessionsController: SessionViewController;
 let settingsController: SettingsPaneController;
@@ -376,13 +368,7 @@ window.addEventListener('message', (event) => {
   const previousTreeCount = Array.isArray(state.treeItems) ? state.treeItems.length : 0;
   const isInitialHostState = !hasReceivedHostState;
   hasReceivedHostState = true;
-  const parsedState = parseWebviewStateMessage(event.data, state);
-  const startupResourcesResult = applyStartupResourcesCache(parsedState, startupResourcesCache);
-  startupResourcesCache = startupResourcesResult.cache;
-  const provisionalResult = applyProvisionalExtensionUiSnapshot(startupResourcesResult.state, provisionalExtensionUiSnapshot);
-  const nextState = provisionalResult.state;
-  provisionalExtensionUiSnapshot = provisionalResult.snapshot;
-  clearProvisionalExtensionUiIfSettled();
+  const nextState = parseWebviewStateMessage(event.data, state);
   const hasComposerTextUpdate = nextState.composerTextRevision > 0;
   const hasComposerPasteUpdate = nextState.composerPaste !== undefined;
   state = nextState;
@@ -1200,10 +1186,9 @@ function syncExtensionWidgets(hiddenBySurface: boolean, options: { reserveLayout
     }
   }
 
-  const renderPlaceholderWidgets = provisionalExtensionUiSnapshot?.widgetsPending === true;
   const widgetRenderOptions = { hiddenFromAccessibility: hiddenBySurface, postDimensions: !hiddenBySurface };
-  renderExtensionWidgetContainer(extensionWidgetsAboveElement, aboveWidgets, placeBusySubmitOnTopWidget ? busySubmitElement : undefined, renderPlaceholderWidgets, widgetRenderOptions);
-  renderExtensionWidgetContainer(extensionWidgetsBelowElement, belowWidgets, undefined, renderPlaceholderWidgets, widgetRenderOptions);
+  renderExtensionWidgetContainer(extensionWidgetsAboveElement, aboveWidgets, placeBusySubmitOnTopWidget ? busySubmitElement : undefined, widgetRenderOptions);
+  renderExtensionWidgetContainer(extensionWidgetsBelowElement, belowWidgets, undefined, widgetRenderOptions);
   syncBusySubmitPlacement(placeBusySubmitOnTopWidget);
   extensionWidgetsAboveElement.classList.toggle('extension-widgets--with-busy', placeBusySubmitOnTopWidget);
   viewElement.classList.toggle('tauren-view--has-extension-widgets-above', aboveWidgets.length > 0);
@@ -1214,7 +1199,6 @@ function renderExtensionWidgetContainer(
   container: HTMLElement,
   widgets: WebviewState['extensionWidgets'],
   leadingElement?: HTMLElement,
-  placeholderWidgets = false,
   options: { hiddenFromAccessibility?: boolean; postDimensions?: boolean } = {}
 ): void {
   const hasContent = widgets.length > 0 || Boolean(leadingElement);
@@ -1237,7 +1221,6 @@ function renderExtensionWidgetContainer(
   for (const widget of widgets) {
     const element = document.createElement('article');
     element.className = 'extension-widget';
-    element.classList.toggle('extension-widget--placeholder', placeholderWidgets);
     element.dataset.widgetKey = widget.key;
     element.setAttribute('aria-label', `Pi extension widget ${widget.key}`);
 
@@ -1285,7 +1268,7 @@ function renderExtensionWidgetContainer(
 
   container.replaceChildren(fragment);
 
-  if (!placeholderWidgets && options.postDimensions !== false) {
+  if (options.postDimensions !== false) {
     scheduleExtensionWidgetDimensionsPost(container, widgets);
   }
 }
@@ -1393,9 +1376,8 @@ function isExtensionMonospaceFontEnabled(): boolean {
 function syncExtensionStatus(hiddenBySurface: boolean, options: { reserveLayout?: boolean } = {}): void {
   const statusEnabled = areExtensionStatusBarEnabled();
   const reserveLayout = Boolean(options.reserveLayout);
-  const placeholderFooter = provisionalExtensionUiSnapshot?.footerPending === true;
   const footerLine = statusEnabled ? state.extensionFooter?.line : undefined;
-  const text = statusEnabled && !placeholderFooter
+  const text = statusEnabled
     ? footerLine !== undefined
       ? footerLine
       : state.extensionStatus
@@ -1403,9 +1385,9 @@ function syncExtensionStatus(hiddenBySurface: boolean, options: { reserveLayout?
         .filter(Boolean)
         .join('  •  ')
     : '';
-  const hasStatusContent = placeholderFooter || footerLine !== undefined || text.length > 0;
+  const hasStatusContent = footerLine !== undefined || text.length > 0;
   const hasStatusSlot = statusEnabled && hasStatusContent && (!hiddenBySurface || reserveLayout);
-  const hasAccessibleText = !hiddenBySurface && text.length > 0 && !placeholderFooter;
+  const hasAccessibleText = !hiddenBySurface && text.length > 0;
 
   composerStatusTextElement.replaceChildren();
   renderAnsiTextInto(composerStatusTextElement, text, state.outputColors, { suppressBackgrounds: true });
@@ -1714,18 +1696,9 @@ function startNewSession(): void {
 
 function applyOptimisticNewSessionTransition(): void {
   const wasSessionLane = state.lane === 'sessions' || state.lane === 'tree';
-  provisionalExtensionUiSnapshot = createProvisionalExtensionUiSnapshot(state);
   state = createOptimisticNewSessionState(state);
   suppressFaceTransitionForNextRender();
   scheduleRender({ returnToChatMain: wasSessionLane });
-}
-
-function clearProvisionalExtensionUiIfSettled(): void {
-  if (hasPendingProvisionalExtensionUi(provisionalExtensionUiSnapshot)) {
-    return;
-  }
-
-  provisionalExtensionUiSnapshot = undefined;
 }
 
 function handleCustomUiClose(): void {

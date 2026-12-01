@@ -75,14 +75,21 @@ suite('TaurenChatViewProvider', () => {
     }
   });
 
-  test('posts cached legacy model metadata and persists refreshed session metadata', async () => {
+  test('posts initial loading state without cached metadata and updates once live metadata resolves', async () => {
     const workspaceState = new FakeMemento({
-      'tauren.cachedModelMeta': {
-        label: 'cached-model High',
-        provider: 'anthropic',
-        id: 'cached-model',
-        reasoning: true,
-        thinkingLevel: 'high'
+      'tauren.cachedSessionMeta': {
+        model: {
+          label: 'cached-model High',
+          provider: 'anthropic',
+          id: 'cached-model',
+          reasoning: true,
+          thinkingLevel: 'high'
+        },
+        contextUsage: {
+          label: '23%',
+          title: 'Cached context usage',
+          level: 'low'
+        }
       }
     });
     const client = new FakePiClient({
@@ -104,8 +111,10 @@ suite('TaurenChatViewProvider', () => {
 
     provider.resolveWebviewView(view.asWebviewView());
 
-    assert.strictEqual(lastPostedState(view).modelLabel, 'cached-model High');
+    assert.strictEqual(lastPostedState(view).modelLabel, '');
+    assert.strictEqual(lastPostedState(view).contextUsageLabel, '');
     assert.strictEqual(lastPostedState(view).metadataRefreshing, true);
+    assert.strictEqual(lastPostedState(view).sessionLoading, true);
     assert.strictEqual(client.stateCalls, 1);
     assert.strictEqual(client.modelsCalls, 1);
     assert.strictEqual(client.statsCalls, 1);
@@ -114,24 +123,7 @@ suite('TaurenChatViewProvider', () => {
     assert.strictEqual(lastPostedState(view).modelLabel, 'live-model Medium');
     assert.strictEqual(lastPostedState(view).contextUsageLabel, '60%');
     assert.strictEqual(lastPostedState(view).metadataRefreshing, false);
-    assert.deepStrictEqual(workspaceState.get<unknown>('tauren.cachedSessionMeta'), {
-      model: {
-        label: 'live-model Medium',
-        provider: 'openai',
-        id: 'live-model',
-        reasoning: true,
-        thinkingLevel: 'medium'
-      },
-      modelOptions: [
-        { provider: 'openai', id: 'live-model', name: 'Live Model', reasoning: true }
-      ],
-      contextUsage: {
-        label: '60%',
-        title: '60.0%/100',
-        level: 'medium'
-      }
-    });
-    assert.strictEqual(workspaceState.get<unknown>('tauren.cachedModelMeta'), undefined);
+    assert.strictEqual(lastPostedState(view).sessionLoading, undefined);
     provider.dispose();
   });
 
@@ -303,7 +295,7 @@ suite('TaurenChatViewProvider', () => {
       provider.resolveWebviewView(view.asWebviewView());
 
       assert.strictEqual(lastPostedState(view).welcomeDismissed, false);
-      assert.match(view.webview.html, /Don't show again/);
+      assert.match(view.webview.html, /empty-state--loading/);
 
       view.webview.fireMessage({ type: 'dismissWelcome' });
       await waitForAssertion(() => {
@@ -317,26 +309,7 @@ suite('TaurenChatViewProvider', () => {
     }
   });
 
-  test('uses cached quiet startup for initial HTML and first state', () => {
-    const workspaceState = new FakeMemento({ 'tauren.pi.quietStartup': true });
-    const provider = new TaurenChatViewProvider(
-      vscode.Uri.file('/extension'),
-      () => new FakePiClient({ state: {} }),
-      workspaceState,
-      undefined,
-      () => '/workspace'
-    );
-    const view = new FakeWebviewView();
-
-    provider.resolveWebviewView(view.asWebviewView());
-
-    assert.doesNotMatch(view.webview.html, /Welcome to Tauren/);
-    assert.doesNotMatch(view.webview.html, /Ask Tauren about this workspace/);
-    assert.strictEqual(lastPostedState(view).settings?.values.quietStartup, true);
-    provider.dispose();
-  });
-
-  test('updates cached quiet startup from live Pi state', async () => {
+  test('renders loading indicator in initial HTML and applies live quietStartup once connected', async () => {
     const workspaceState = new FakeMemento({ 'tauren.pi.quietStartup': true });
     const provider = new TaurenChatViewProvider(
       vscode.Uri.file('/extension'),
@@ -348,14 +321,19 @@ suite('TaurenChatViewProvider', () => {
     const view = new FakeWebviewView();
 
     provider.resolveWebviewView(view.asWebviewView());
+
+    assert.match(view.webview.html, /empty-state--loading/);
+    assert.doesNotMatch(view.webview.html, /Welcome to Tauren/);
+    assert.strictEqual(lastPostedState(view).settings?.values.quietStartup, undefined);
+    assert.strictEqual(lastPostedState(view).sessionLoading, true);
     await flushPromises();
 
     assert.strictEqual(lastPostedState(view).settings?.values.quietStartup, false);
-    assert.strictEqual(workspaceState.get<boolean>('tauren.pi.quietStartup'), false);
+    assert.strictEqual(lastPostedState(view).sessionLoading, undefined);
     provider.dispose();
   });
 
-  test('uses plain initial empty state after welcome is dismissed', async () => {
+  test('propagates welcomeDismissed state without rendering welcome HTML before connect', async () => {
     const configuration = vscode.workspace.getConfiguration('tauren');
     const previousValue = configuration.inspect<boolean>('showWelcome')?.globalValue;
     const globalState = new FakeMemento({ 'tauren.welcomeDismissed': true });
@@ -374,7 +352,7 @@ suite('TaurenChatViewProvider', () => {
       provider.resolveWebviewView(view.asWebviewView());
 
       assert.doesNotMatch(view.webview.html, /Don't show again/);
-      assert.match(view.webview.html, /Ask Tauren about this workspace\./);
+      assert.match(view.webview.html, /empty-state--loading/);
       assert.strictEqual(lastPostedState(view).welcomeDismissed, true);
       assert.strictEqual(lastPostedState(view).settings?.values['tauren.showWelcome'], false);
     } finally {

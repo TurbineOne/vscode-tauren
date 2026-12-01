@@ -74,10 +74,6 @@ export const composerStyles = /* css */ `    .tauren-view--has-extension-status 
       box-shadow: none;
     }
 
-    .extension-widget--placeholder > * {
-      visibility: hidden;
-    }
-
     .extension-widget__line {
       width: 100%;
       min-width: 0;
@@ -950,6 +946,18 @@ export const composerStyles = /* css */ `    .tauren-view--has-extension-status 
       transform: translateY(-70%) rotate(45deg);
       opacity: 0.9;
       pointer-events: none;
+    }
+
+    .composer__model--loading {
+      align-items: center;
+      gap: 6px;
+      padding-right: 0;
+      color: var(--vscode-descriptionForeground);
+      cursor: default;
+    }
+
+    .composer__model--loading::after {
+      display: none;
     }
 
     .composer__model:hover:not(:disabled),
