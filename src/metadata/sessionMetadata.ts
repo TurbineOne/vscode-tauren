@@ -591,19 +591,20 @@ export function formatContextUsage(stats: AgentSessionStats): TaurenChatContextU
     return { label: '', title: '', level: '' };
   }
 
-  const rawPercent = typeof usage.percent === 'number' ? usage.percent : undefined;
+  const rawPercent = typeof usage.percent === 'number' && Number.isFinite(usage.percent) ? usage.percent : undefined;
   const roundedPercent = rawPercent === undefined ? undefined : Math.round(rawPercent);
-  const tokens = typeof usage.tokens === 'number' ? usage.tokens : undefined;
+  const tokens = typeof usage.tokens === 'number' && Number.isFinite(usage.tokens) ? usage.tokens : undefined;
   const title = formatContextStatusTooltip(stats);
 
   if (roundedPercent === undefined && tokens === undefined) {
     return { label: '?%', title, level: 'low' };
   }
 
-  const derivedPercent = roundedPercent ?? Math.round(((tokens ?? 0) / usage.contextWindow) * 100);
-  const label = `${derivedPercent}%`;
+  const derivedTokens = tokens ?? Math.round(((rawPercent ?? 0) / 100) * usage.contextWindow);
+  const derivedPercent = roundedPercent ?? (usage.contextWindow > 0 ? Math.round((derivedTokens / usage.contextWindow) * 100) : 0);
+  const label = `${derivedPercent}% (${formatContextTokens(derivedTokens)})`;
 
-  return { label, title, level: getContextUsageLevel(derivedPercent) };
+  return { label, title, level: getContextUsageLevel(derivedTokens) };
 }
 
 export function formatContextStatusTooltip(stats: AgentSessionStats): string {
@@ -669,12 +670,24 @@ function formatCompactTokens(count: number): string {
   return `${Math.round(roundedCount / 1000000)}M`;
 }
 
-function getContextUsageLevel(percent: number): string {
-  if (percent >= 80) {
+function formatContextTokens(count: number): string {
+  const safeCount = Math.max(0, count);
+  const tenthsOfThousand = Math.round(safeCount / 100);
+
+  if (tenthsOfThousand >= 10_000) {
+    const tenthsOfMillion = Math.round(safeCount / 100_000);
+    return `${(tenthsOfMillion / 10).toFixed(1)}M`;
+  }
+
+  return `${(tenthsOfThousand / 10).toFixed(1)}k`;
+}
+
+function getContextUsageLevel(tokens: number): string {
+  if (tokens > 250_000) {
     return 'high';
   }
 
-  if (percent >= 50) {
+  if (tokens > 200_000) {
     return 'medium';
   }
 

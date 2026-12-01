@@ -1492,7 +1492,7 @@ suite('TaurenSessionManager', () => {
     syncWebview();
 
     assert.strictEqual(webviewState.sessionLoading, false);
-    assert.strictEqual(webviewState.contextUsageLabel, '23%');
+    assert.strictEqual(webviewState.contextUsageLabel, '23% (0.2k)');
     assert.deepStrictEqual(webviewState.startupResources, [{ name: 'Skills', items: ['old-skill'] }]);
 
     await harness.manager.handleWebviewMessage({ type: 'newSession' });

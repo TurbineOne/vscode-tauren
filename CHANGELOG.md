@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Update the Composer context usage indicator to show total context tokens alongside the percentage and color both values together by token count. Token counts are rounded to one decimal place in `k` below one million (such as `0% (0.5k)` or `16% (42.7k)`) and switch to `M` at one million and above (such as `60% (1.2M)`), while both parts of the label appear green from `0` through `200k` tokens, yellow above `200k` through `250k`, and red above `250k` instead of changing color by percentage.
+
 - Replace Chat Lane and Composer startup placeholder caches with animated loading indicators while a session connects and loads its initial runtime state. New and restarted sessions no longer display cached context usage, model labels, startup resources, or extension Footer and widget placeholders from earlier sessions while waiting for backend initialization, such as the Docker Sandboxes (`sbx`) handshake.
 
 ## [0.3.1] - 2026-11-26
