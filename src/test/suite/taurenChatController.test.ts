@@ -53,7 +53,7 @@ suite('TaurenChatController', () => {
     await flushPromises();
 
     assert.strictEqual(lastState(harness).modelId, 'live-model');
-    assert.strictEqual(lastState(harness).contextUsageLabel, '10%');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '10% (0.1k)');
     assert.deepStrictEqual(lastState(harness).modelOptions, [
       { provider: 'openai', id: 'live-model', name: 'Live Model', reasoning: false }
     ]);
@@ -432,7 +432,7 @@ suite('TaurenChatController', () => {
     await flushPromises();
 
     assert.strictEqual(lastState(harness).modelLabel, 'live-model High');
-    assert.strictEqual(lastState(harness).contextUsageLabel, '0%');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '0% (0.0k)');
     assert.strictEqual(lastState(harness).metadataRefreshing, false);
     assert.strictEqual(lastState(harness).sessionLoading, undefined);
 
@@ -2959,7 +2959,7 @@ suite('TaurenChatController', () => {
     assert.strictEqual(harness.createCalls, 1);
     assert.strictEqual(lastState(harness).modelProvider, 'openai');
     assert.strictEqual(lastState(harness).modelId, 'first-model');
-    assert.strictEqual(lastState(harness).contextUsageLabel, '10%');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '10% (0.1k)');
     assert.deepStrictEqual(lastState(harness).modelOptions, [
       { provider: 'openai', id: 'first-model', name: 'First Model', reasoning: false }
     ]);
@@ -3027,7 +3027,7 @@ suite('TaurenChatController', () => {
     statsDeferred.resolve({ contextUsage: { tokens: 600, contextWindow: 1000 } });
     await flushPromises();
 
-    assert.strictEqual(lastState(harness).contextUsageLabel, '60%');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '60% (0.6k)');
 
     stateDeferred.resolve({
       model: { provider: 'anthropic', id: 'fast-model', reasoning: true },
@@ -3046,7 +3046,7 @@ suite('TaurenChatController', () => {
     assert.deepStrictEqual(lastState(harness).modelOptions, [
       { provider: 'anthropic', id: 'fast-model', name: 'Fast Model', reasoning: true }
     ]);
-    assert.strictEqual(lastState(harness).contextUsageLabel, '60%');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '60% (0.6k)');
     assert.strictEqual(lastState(harness).metadataRefreshing, false);
     assert.strictEqual(lastState(harness).sessionLoading, undefined);
     harness.controller.dispose();
@@ -3419,7 +3419,7 @@ suite('TaurenChatController', () => {
       thinkingLevel: 'high'
     };
     client.models = [{ provider: 'anthropic', id: 'new-model', name: 'New Model', reasoning: true }];
-    client.stats = { contextUsage: { tokens: 600, contextWindow: 1000 } };
+    client.stats = { contextUsage: { tokens: 240000, contextWindow: 400000 } };
 
     client.emit({ type: 'agent_start' });
     client.emit({ type: 'agent_end' });
@@ -3433,7 +3433,7 @@ suite('TaurenChatController', () => {
     assert.deepStrictEqual(lastState(harness).modelOptions, [
       { provider: 'anthropic', id: 'new-model', name: 'New Model', reasoning: true }
     ]);
-    assert.strictEqual(lastState(harness).contextUsageLabel, '60%');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '60% (240.0k)');
     assert.strictEqual(lastState(harness).contextUsageLevel, 'medium');
     harness.controller.dispose();
   });
@@ -3447,14 +3447,14 @@ suite('TaurenChatController', () => {
     await harness.controller.handleWebviewMessage({ type: 'refreshMetadata' });
     const stateCallsBefore = client.stateCalls;
     const modelsCallsBefore = client.modelsCalls;
-    client.stats = { contextUsage: { tokens: 600, contextWindow: 1000 } };
+    client.stats = { contextUsage: { tokens: 240000, contextWindow: 400000 } };
 
     await harness.controller.refreshContextUsage({ silent: true });
 
     assert.strictEqual(client.statsCalls, 2);
     assert.strictEqual(client.stateCalls, stateCallsBefore);
     assert.strictEqual(client.modelsCalls, modelsCallsBefore);
-    assert.strictEqual(lastState(harness).contextUsageLabel, '60%');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '60% (240.0k)');
     assert.strictEqual(lastState(harness).contextUsageLevel, 'medium');
     harness.controller.dispose();
   });
@@ -3502,7 +3502,7 @@ suite('TaurenChatController', () => {
     statsDeferred.resolve({ contextUsage: { tokens: 100, contextWindow: 1000, percent: 10 } });
     await Promise.all([firstRefresh, secondRefresh]);
 
-    assert.strictEqual(lastState(harness).contextUsageLabel, '10%');
+    assert.strictEqual(lastState(harness).contextUsageLabel, '10% (0.1k)');
     harness.controller.dispose();
   });
 

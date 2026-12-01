@@ -106,7 +106,7 @@ suite('SessionMetadataState', () => {
       autoCompactionEnabled: true,
       contextUsage: { tokens: 42704, contextWindow: 272000, percent: 15.7 }
     }), {
-      label: '16%',
+      label: '16% (42.7k)',
       title: '↑83k ↓2.4k\nR468k\n$0.723 (sub)\n15.7%/272k (auto)',
       level: 'low'
     });
@@ -116,6 +116,53 @@ suite('SessionMetadataState', () => {
       title: '?/100',
       level: 'low'
     });
+  });
+
+  test('formats context token counts to one decimal place across k and M scales and applies token-count color levels', () => {
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 0, contextWindow: 200_000, percent: 0 } }),
+      { label: '0% (0.0k)', title: '0.0%/200k', level: 'low' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 500, contextWindow: 200_000 } }),
+      { label: '0% (0.5k)', title: '0.3%/200k', level: 'low' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 1_200, contextWindow: 200_000 } }),
+      { label: '1% (1.2k)', title: '0.6%/200k', level: 'low' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 123_500, contextWindow: 200_000 } }),
+      { label: '62% (123.5k)', title: '61.8%/200k', level: 'low' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 200_000, contextWindow: 272_000 } }),
+      { label: '74% (200.0k)', title: '73.5%/272k', level: 'low' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 200_001, contextWindow: 272_000 } }),
+      { label: '74% (200.0k)', title: '73.5%/272k', level: 'medium' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 250_000, contextWindow: 272_000 } }),
+      { label: '92% (250.0k)', title: '91.9%/272k', level: 'medium' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 250_001, contextWindow: 272_000 } }),
+      { label: '92% (250.0k)', title: '91.9%/272k', level: 'high' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 999_949, contextWindow: 2_000_000 } }),
+      { label: '50% (999.9k)', title: '50.0%/2.0M', level: 'high' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 999_950, contextWindow: 2_000_000 } }),
+      { label: '50% (1.0M)', title: '50.0%/2.0M', level: 'high' }
+    );
+    assert.deepStrictEqual(
+      formatContextUsage({ contextUsage: { tokens: 1_200_000, contextWindow: 2_000_000 } }),
+      { label: '60% (1.2M)', title: '60.0%/2.0M', level: 'high' }
+    );
   });
 
   test('formats compact context status tooltip with Pi-style gaps', () => {
@@ -153,7 +200,7 @@ suite('SessionMetadataState', () => {
     await refresh.refreshContextUsage({ startClient: true });
 
     assert.strictEqual(errorCount, 0);
-    assert.strictEqual(state.getWebviewState().contextUsage.label, '40%');
+    assert.strictEqual(state.getWebviewState().contextUsage.label, '40% (0.0k)');
   });
 
   test('refresh controller dedupes session metadata refreshes', async () => {
@@ -185,7 +232,7 @@ suite('SessionMetadataState', () => {
     assert.strictEqual(client.startupResourcesCalls, 1);
     assert.strictEqual(postCount > 0, true);
     assert.strictEqual(state.getWebviewState().model.id, 'live-model');
-    assert.strictEqual(state.getWebviewState().contextUsage.label, '25%');
+    assert.strictEqual(state.getWebviewState().contextUsage.label, '25% (0.0k)');
     assert.strictEqual(state.getWebviewState().piSettings.quietStartup, false);
     assert.deepStrictEqual(state.getWebviewState().startupResources, [{ name: 'Context', items: ['AGENTS.md'] }]);
   });

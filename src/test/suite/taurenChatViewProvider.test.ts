@@ -121,7 +121,7 @@ suite('TaurenChatViewProvider', () => {
     await flushPromises();
 
     assert.strictEqual(lastPostedState(view).modelLabel, 'live-model Medium');
-    assert.strictEqual(lastPostedState(view).contextUsageLabel, '60%');
+    assert.strictEqual(lastPostedState(view).contextUsageLabel, '60% (0.1k)');
     assert.strictEqual(lastPostedState(view).metadataRefreshing, false);
     assert.strictEqual(lastPostedState(view).sessionLoading, undefined);
     provider.dispose();
