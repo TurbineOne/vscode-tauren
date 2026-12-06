@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-06
+
 - Fix `@` file completions in the Composer. The Composer now displays returned suggestions instead of getting stuck on “Finding suggestions…”.
 - Include the sandbox server’s exit status and standard error in integration test failures when the connection closes before a reply.
 
