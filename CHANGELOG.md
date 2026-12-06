@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Fix `@` file completions in the Composer. The Composer now displays returned suggestions instead of getting stuck on “Finding suggestions…”.
+- Include the sandbox server’s exit status and standard error in integration test failures when the connection closes before a reply.
+
 ## [0.3.2] - 2026-12-01
 
 - Update the Composer context usage indicator to show total context tokens alongside the percentage and color both values together by token count. Token counts are rounded to one decimal place in `k` below one million (such as `0% (0.5k)` or `16% (42.7k)`) and switch to `M` at one million and above (such as `60% (1.2M)`), while both parts of the label appear green from `0` through `200k` tokens, yellow above `200k` through `250k`, and red above `250k` instead of changing color by percentage.
