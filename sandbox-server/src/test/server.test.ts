@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { CancellationTokenSource } from '@tauren/shared/sbx/protocol';
 import { fileURLToPath } from 'node:url';
 import {
-  createProtocolConnection, Requests, Notifications, PROTOCOL_VERSION, TaurenErrorCodes,
+  createProtocolConnection, ErrorCodes, Requests, Notifications, PROTOCOL_VERSION, TaurenErrorCodes,
   ResponseError, type EventParams, type InitializeParams
 } from '@tauren/shared/sbx/protocol';
 
@@ -92,7 +92,12 @@ async function fixture() {
       async request<T>(promise: PromiseLike<T>): Promise<T> {
         try { return await bounded(promise, 'protocol response'); }
         catch (error) {
-          if (error instanceof ResponseError) throw error;
+          if (error instanceof ResponseError) {
+            if (error.code !== ErrorCodes.PendingResponseRejected) throw error;
+            const exit = await bounded(exited, 'sandbox server exit after disconnect').catch(() => undefined);
+            const status = exit ? `code ${exit.code}, signal ${exit.signal}` : 'unknown';
+            throw new Error(`${error.message}\nSandbox server exit: ${status}\nstderr: ${stderr || '(empty)'}`, { cause: error });
+          }
           throw new Error(`${String(error)}\nstderr: ${stderr}`);
         }
       },
