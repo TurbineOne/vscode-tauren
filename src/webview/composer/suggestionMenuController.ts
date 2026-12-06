@@ -91,7 +91,7 @@ export class SuggestionMenuController {
   }
 
   public handleHostMessage(message: unknown): boolean {
-    if (isComposerCompletionCapabilities(message)) {
+    if (isRecord(message) && message.type === 'composerCompletionCapabilities' && isComposerCompletionCapabilities(message)) {
       this.completionCapabilities = message;
       this.sync();
       return true;
@@ -1003,8 +1003,8 @@ function isComposerCompletionsResult(value: unknown): value is { type: 'composer
   return isRecord(value) && value.type === 'composerCompletionsResult' && typeof value.id === 'string' && typeof value.revision === 'number' && Number.isInteger(value.revision) && isComposerCompletionCapabilities(value.capabilities) && Array.isArray(value.items) && value.items.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.value === 'string' && typeof item.label === 'string' && (item.description === undefined || typeof item.description === 'string'));
 }
 
-function isComposerCompletionCapabilities(value: unknown): value is WebviewComposerCompletionCapabilities & { type: 'composerCompletionCapabilities' } {
-  return isRecord(value) && value.type === 'composerCompletionCapabilities' && typeof value.generation === 'number' && Number.isInteger(value.generation) && Array.isArray(value.triggerCharacters) && value.triggerCharacters.every((character) => typeof character === 'string' && Array.from(character).length === 1);
+function isComposerCompletionCapabilities(value: unknown): value is WebviewComposerCompletionCapabilities {
+  return isRecord(value) && typeof value.generation === 'number' && Number.isInteger(value.generation) && Array.isArray(value.triggerCharacters) && value.triggerCharacters.every((character) => typeof character === 'string' && Array.from(character).length === 1);
 }
 
 function isComposerCompletionApplied(value: unknown): value is { type: 'composerCompletionApplied'; id: string; revision: number; text: string; selectionStart: number; selectionEnd: number } {
