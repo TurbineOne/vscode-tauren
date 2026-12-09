@@ -16,7 +16,6 @@ const array = (check: Check): Check => value => {
   if (!Array.isArray(value)) invalid();
   for (const item of value as unknown[]) check(item);
 };
-const enumeration = (...values: string[]): Check => value => { if (!values.includes(value as string)) invalid(); };
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
   return value as Record<string, unknown>;
@@ -54,11 +53,6 @@ const stats = shape({}, {
   contextUsage: shape({}, { tokens: nullable(number), contextWindow: number, percent: nullable(number) })
 });
 const command = shape({}, fields(string, 'name description source location path'));
-const authType = enumeration('oauth', 'api_key');
-const provider = shape({ id: string, name: string, authType, configured: boolean, canLogout: boolean }, {
-  source: enumeration('stored', 'runtime', 'environment', 'fallback', 'models_json_key', 'models_json_command'),
-  label: string, storedCredentialType: authType, usesCallbackServer: boolean
-});
 const treeItem = shape({ entryId: string, role: string, text: string, current: boolean }, {
   ...fields(string, 'parentId label labelTimestamp prefix'), depth: integer,
   ...fields(boolean, 'isLast activePath selectable'), ancestorContinues: array(boolean)
@@ -81,7 +75,6 @@ export const validateModels = (value: unknown): Pi.PiAvailableModels => decode(v
 export const validateCommands = (value: unknown): Pi.PiAvailableCommands => decode(value, shape({}, { commands: array(command) }));
 export const validateStartupResources = (value: unknown): Pi.PiStartupResources => decode(value,
   shape({}, { sections: array(shape({ name: string, items: array(string) })) }));
-export const validateAuthProviders = (value: unknown): Pi.PiAuthProvidersResult => decode(value, shape({ providers: array(provider) }));
 export const validateCompact = (value: unknown): Pi.PiCompactResult => decode(value, compact);
 export const validateExport = (value: unknown): { path: string; html: string } => decode(value, shape({ path: string, html: string }));
 export const validateLastAssistantText = (value: unknown): Pi.PiLastAssistantText => decode(value, shape({}, { text: nullable(string) }));

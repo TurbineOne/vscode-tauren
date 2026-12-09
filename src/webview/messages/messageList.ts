@@ -444,9 +444,7 @@ export class MessageListController {
     spinner.className = 'status__spinner';
     spinner.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span');
-    text.textContent = state.settings.values['tauren.backend'] === 'sbx'
-      ? 'Connecting to sandbox…'
-      : 'Loading session…';
+    text.textContent = 'Connecting to sandbox…';
     empty.append(spinner, text);
     return empty;
   }
@@ -619,21 +617,17 @@ export class MessageListController {
     const activity = this.getLatestRunningActivity();
 
     if (!activity) {
-      return getAgentRuntimeWorkingText(this.getBackend(), { ellipsis: true });
+      return getAgentRuntimeWorkingText({ ellipsis: true });
     }
 
     const title = typeof activity.title === 'string' && activity.title
       ? activity.title
-      : getAgentRuntimeWorkingText(this.getBackend());
+      : getAgentRuntimeWorkingText();
     const summary = typeof activity.summary === 'string' && activity.summary
       ? ': ' + activity.summary
       : '';
 
     return title + summary;
-  }
-
-  private getBackend(): unknown {
-    return this.options.getState().settings.values['tauren.backend'];
   }
 
   private getLatestRunningActivity(): Activity | undefined {

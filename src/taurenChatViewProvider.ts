@@ -49,7 +49,6 @@ import { getPiStartupCwdState, isSafeWorkspaceCwd, getUnsafeCwdReason } from './
 import {
   isSupportedLocalImagePath,
   isUriInsideWorkspace,
-  resolveFileReferenceUri,
   resolveWorkspaceFileUri,
   resolveWorkspaceImageUri
 } from './workspace/workspaceUris';
@@ -62,7 +61,6 @@ import {
   affectsAnyTaurenSetting,
   getAllowRemoteImagesSetting,
   getAnimationsEnabledSetting,
-  getBackendSetting,
   getConfirmSessionDeletionSetting,
   getCustomUiThemeSetting,
   getDebugPerformanceSetting,
@@ -70,7 +68,6 @@ import {
   getPerChangeDiffReviewEnabledSetting,
   getReadyScriptEnabledSetting,
   getReadyScriptSetting,
-  getRestrictFileReferencesToWorkspaceSetting,
   getShowWelcomeSetting,
   getTaurenSettingValues,
   hasConfiguredShowWelcomeSetting,
@@ -83,13 +80,10 @@ import type { VoiceInputDevice } from './voice/types';
 
 export const taurenChatViewType = 'tauren.chatView';
 
-function currentSessionFileStorageKey(): string {
-  return getBackendSetting() === 'sbx' ? 'tauren.sbx.currentSessionFile' : 'tauren.currentSessionFile';
-}
+const currentSessionFileStorageKey = 'tauren.sbx.currentSessionFile';
 const voiceInputDevicesStorageKey = 'tauren.voice.inputDevices';
 const taurenSidebarFocusContextKey = 'tauren.sidebarFocus';
 const taurenBusyContextKey = 'tauren.busy';
-const taurenBackendContextKey = 'tauren.backend';
 const contextUsagePollingIntervalMs = 2000;
 const sessionDiffStatsRefreshDelayMs = 250;
 const sessionMetadataCacheFileName = 'sessionMetadataCache.json';
@@ -280,14 +274,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       },
       showNotification: (message, notifyType) => this.showNotification(message, notifyType),
       showToast: (message, kind) => this.showToast(message, kind),
-      inputSecret: (title, placeholder, prompt) => vscode.window.showInputBox({
-        title,
-        placeHolder: placeholder,
-        prompt,
-        password: true,
-        ignoreFocusOut: true
-      }),
-      openExternalUrl: (url) => vscode.env.openExternal(vscode.Uri.parse(url)),
       writeClipboard: (text) => vscode.env.clipboard.writeText(text),
       extensionUi,
       customUi: {
@@ -327,7 +313,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
 
     this.setSidebarFocusContext(false);
     this.setBusyContext(false);
-    this.setBackendContext();
 
     this.disposables.push(
       vscode.workspace.onDidChangeConfiguration((event) => {
@@ -346,12 +331,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
           this.debugPerformanceEnabled = getDebugPerformanceSetting();
         }
 
-        if (event.affectsConfiguration('tauren.backend')) {
-          this.setBackendContext();
-        }
-
-        if (event.affectsConfiguration('tauren.backend')
-          || (getBackendSetting() === 'sbx' && event.affectsConfiguration('tauren.sbx'))) {
+        if (event.affectsConfiguration('tauren.sbx')) {
           this.restartBackendForConfigurationChange();
         }
 
@@ -393,7 +373,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       createSessionDiffStatsFileWatcher((uri) => this.scheduleSessionDiffStatsRefresh(uri)),
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.handleWorkspaceFoldersChanged()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => {
-        if (getBackendSetting() === 'sbx') this.controller.refreshSessionMeta({ startClient: true, force: true });
+        this.controller.refreshSessionMeta({ startClient: true, force: true });
       })
     );
   }
@@ -405,14 +385,10 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   ): Promise<WebviewSessionItem[]> {
     const timer = this.perf.start('sessionList.load');
     let metrics: { sessionCount: number; totalBytes: number; cacheHits: number; cacheMisses: number } | undefined;
-    const backend = getBackendSetting();
-    const scope = backend === 'sbx'
-      ? await resolveSbxWorkspace(cwd, this.extensionUri.fsPath, message => this.writeSandboxDiagnostic(message))
-      : undefined;
+    const scope = await resolveSbxWorkspace(cwd, this.extensionUri.fsPath, message => this.writeSandboxDiagnostic(message));
     const sessions = await listAgentSessions({
-      backend,
-      sbxSessionStore: scope?.sessionDirectory,
-      sbxWorkspace: scope?.workspace,
+      sbxSessionStore: scope.sessionDirectory,
+      sbxWorkspace: scope.workspace,
       cwd,
       currentSessionFile,
       sessionMetadataCacheFile: getSessionMetadataCacheFile(this.sessionMetadataStorageUri),
@@ -951,17 +927,13 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       },
       async () => {
         const cwd = this.workspaceCwdProvider();
-        const backend = getBackendSetting();
         let match;
         try {
-          const scope = backend === 'sbx'
-            ? await resolveSbxWorkspace(cwd, this.extensionUri.fsPath, message => this.writeSandboxDiagnostic(message))
-            : undefined;
+          const scope = await resolveSbxWorkspace(cwd, this.extensionUri.fsPath, message => this.writeSandboxDiagnostic(message));
           match = await traceOrigin(createTraceOriginInputs(context, editor.document), {
-            backend,
             cwd,
-            sbxSessionStore: scope?.sessionDirectory,
-            sbxWorkspace: scope?.workspace,
+            sbxSessionStore: scope.sessionDirectory,
+            sbxWorkspace: scope.workspace,
             currentSessionFile: readCurrentSessionFile(this.workspaceState)
           });
         } catch (error) {
@@ -1004,7 +976,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   public async showDiagnostics(): Promise<void> {
-    if (getBackendSetting() === 'sbx' && this.sandboxOutputChannel) this.sandboxOutputChannel.show(true);
+    if (this.sandboxOutputChannel) this.sandboxOutputChannel.show(true);
     const document = await vscode.workspace.openTextDocument({
       content: this.perf.formatDiagnostics(),
       language: 'plaintext'
@@ -1321,7 +1293,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     const uri = resolveWorkspaceImageUri(src);
 
     if (!uri || !isSupportedLocalImagePath(uri.fsPath) || !isUriInsideWorkspace(uri)
-      || (getBackendSetting() === 'sbx' && !await this.isSbxWorkspaceFile(uri))) {
+      || !await this.isSbxWorkspaceFile(uri)) {
       return undefined;
     }
 
@@ -1349,12 +1321,11 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   private async openFileReference(filePath: string, line?: number, column?: number): Promise<void> {
-    const restrictToWorkspace = getBackendSetting() === 'sbx' || getRestrictFileReferencesToWorkspaceSetting();
-    const uri = restrictToWorkspace ? resolveWorkspaceFileUri(filePath) : resolveFileReferenceUri(filePath);
+    const uri = resolveWorkspaceFileUri(filePath);
 
     if (!uri) {
       const hasWorkspace = (vscode.workspace.workspaceFolders?.length ?? 0) > 0;
-      this.showNotification(restrictToWorkspace && hasWorkspace
+      this.showNotification(hasWorkspace
         ? `File is outside the workspace: ${filePath}`
         : `No workspace is open for ${filePath}.`, 'warning');
       return;
@@ -1367,7 +1338,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       return;
     }
 
-    if (getBackendSetting() === 'sbx' && !await this.isSbxWorkspaceFile(uri)) {
+    if (!await this.isSbxWorkspaceFile(uri)) {
       this.showNotification('Tauren can only open Docker Sandboxes file references in the mounted workspace.', 'warning');
       return;
     }
@@ -1470,13 +1441,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       }
     }
 
-    if (getBackendSetting() === 'sbx') {
-      const scope = await resolveSbxWorkspace(this.workspaceCwdProvider(), this.extensionUri.fsPath, message => this.writeSandboxDiagnostic(message));
-      const discovery = await discoverSbxSessionFiles({ sbxSessionStore: scope.sessionDirectory, sbxWorkspace: scope.workspace }, [sessionPath]);
-      let associated = false;
-      for await (const _record of discovery.readRecords(sessionPath)) { associated = true; break; }
-      if (!associated) throw new Error('Only sessions associated with this Docker Sandboxes workspace can be deleted.');
-    }
+    await this.validateSbxSessionDeletionTargets([{ sessionPath, displayName }]);
 
     const uri = vscode.Uri.file(sessionPath);
     if (!useTrash) {
@@ -1547,9 +1512,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       return { deletedPaths: [], mode: useTrash ? 'trash' : 'deleted' };
     }
 
-    if (getBackendSetting() === 'sbx') {
-      await this.validateSbxSessionDeletionTargets(targets);
-    }
+    await this.validateSbxSessionDeletionTargets(targets);
 
     return this.deleteSessionFilesBatch(targets, useTrash);
   }
@@ -1893,7 +1856,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     }
 
     const message = `Tauren ignored persisted session ${sessionFile} because ${unsafeReason}. Starting a new session in ${workspaceCwd}.`;
-    void this.workspaceState?.update(currentSessionFileStorageKey(), undefined).then(undefined, () => undefined);
+    void this.workspaceState?.update(currentSessionFileStorageKey, undefined).then(undefined, () => undefined);
     this.showNotification(message, 'warning');
     this.pendingToastMessages.push({ message, kind: 'warning' });
     return undefined;
@@ -1913,7 +1876,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       return;
     }
 
-    void this.workspaceState.update(currentSessionFileStorageKey(), sessionFile || undefined).then(undefined, () => undefined);
+    void this.workspaceState.update(currentSessionFileStorageKey, sessionFile || undefined).then(undefined, () => undefined);
   }
 
   private setSidebarFocusContext(focused: boolean): void {
@@ -1933,11 +1896,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     this.busyContext = busy;
     void vscode.commands.executeCommand('setContext', taurenBusyContextKey, busy).then(undefined, () => undefined);
   }
-
-  private setBackendContext(): void {
-    void vscode.commands.executeCommand('setContext', taurenBackendContextKey, getBackendSetting()).then(undefined, () => undefined);
-  }
-
 }
 
 function parseScrollCommand(options: unknown): WebviewScrollCommand {
@@ -2011,7 +1969,7 @@ function getWebviewLocalResourceRoots(extensionUri: vscode.Uri): vscode.Uri[] {
 }
 
 function readCurrentSessionFile(workspaceState: vscode.Memento | undefined): string | undefined {
-  const value = workspaceState?.get<unknown>(currentSessionFileStorageKey());
+  const value = workspaceState?.get<unknown>(currentSessionFileStorageKey);
   if (typeof value !== 'string' || !value || !existsSync(value)) {
     return undefined;
   }

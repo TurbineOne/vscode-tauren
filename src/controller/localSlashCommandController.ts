@@ -6,7 +6,7 @@ import { SessionMetadataState } from '../metadata/sessionMetadata';
 import type { WebviewSettingsSection } from '../webviewProtocol/types';
 import { isSupportedBuiltinSlashCommand } from '../commands/slashCommands';
 import { getErrorMessage, isMissingSessionCwdError, isSessionImportFileNotFoundError, isUnsupportedReloadCommandError } from './errors';
-import { readCombinedChangelog } from './changelogReader';
+import { readTaurenChangelog } from './changelogReader';
 import { filterModelOptions, formatModelOptionLabel } from './modelFormatting';
 import type { SessionViewController } from '../sessions/sessionViewController';
 import {
@@ -41,7 +41,6 @@ export type LocalSlashCommandControllerOptions = {
   hasBusyOpenSession?: () => boolean;
   getHotkeysMarkdown?: () => string;
   showSettings: (section?: WebviewSettingsSection) => void;
-  showLoginSettings: (mode: 'login' | 'logout') => void;
   startNewSession: () => void;
 };
 
@@ -94,12 +93,6 @@ export class LocalSlashCommandController {
           return;
         case 'tree':
           this.options.sessionView.showTree();
-          return;
-        case 'login':
-          this.options.showLoginSettings('login');
-          return;
-        case 'logout':
-          this.options.showLoginSettings('logout');
           return;
         case 'resume':
           this.options.sessionView.showSessions();
@@ -326,7 +319,7 @@ export class LocalSlashCommandController {
   }
 
   private async handleChangelogSlashCommand(): Promise<void> {
-    this.options.session.addSystemMessage(await readCombinedChangelog());
+    this.options.session.addSystemMessage(await readTaurenChangelog());
     this.options.postState();
   }
 

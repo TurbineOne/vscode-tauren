@@ -5,15 +5,23 @@ import * as path from 'path';
 import { traceOrigin } from '../../origin/sessionOriginTracer';
 
 suite('SessionOriginTracer', () => {
+  async function createScope(prefix: string) {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));
+    const workspace = path.join(root, 'workspace');
+    const store = path.join(root, 'sessions');
+    await Promise.all([fs.mkdir(workspace, { recursive: true }), fs.mkdir(store, { recursive: true })]);
+    return { root, workspace, store };
+  }
+
   test('finds the earliest edit introducing selected text', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tauren-origin-'));
+    const { root, workspace, store } = await createScope('tauren-origin-');
 
     try {
-      const laterSession = path.join(dir, 'later.jsonl');
-      const earlierSession = path.join(dir, 'earlier.jsonl');
+      const laterSession = path.join(store, 'later.jsonl');
+      const earlierSession = path.join(store, 'earlier.jsonl');
 
       await fs.writeFile(laterSession, [
-        JSON.stringify({ type: 'session', id: 'later', cwd: dir, timestamp: '2026-01-02T00:00:00.000Z' }),
+        JSON.stringify({ type: 'session', id: 'later', cwd: workspace, timestamp: '2026-01-02T00:00:00.000Z' }),
         JSON.stringify({
           type: 'message',
           id: 'later-message',
@@ -31,7 +39,7 @@ suite('SessionOriginTracer', () => {
       ].join('\n'));
 
       await fs.writeFile(earlierSession, [
-        JSON.stringify({ type: 'session', id: 'earlier', cwd: dir, timestamp: '2026-01-01T00:00:00.000Z' }),
+        JSON.stringify({ type: 'session', id: 'earlier', cwd: workspace, timestamp: '2026-01-01T00:00:00.000Z' }),
         JSON.stringify({
           type: 'message',
           id: 'earlier-message',
@@ -52,26 +60,26 @@ suite('SessionOriginTracer', () => {
       const match = await traceOrigin([{
         kind: 'selection',
         path: 'src/example.ts',
-        absolutePath: path.join(dir, 'src', 'example.ts'),
+        absolutePath: path.join(workspace, 'src', 'example.ts'),
         text: 'const traced = "value";'
-      }], { sessionFiles: [laterSession, earlierSession] });
+      }], { sbxWorkspace: workspace, sbxSessionStore: store, sessionFiles: [laterSession, earlierSession] });
 
       assert.strictEqual(match?.sessionPath, earlierSession);
       assert.strictEqual(match?.recordId, 'earlier-call');
       assert.strictEqual(match?.toolName, 'edit');
       assert.strictEqual(match?.sessionEndedAt, '2026-01-01T00:00:02.000Z');
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(root, { recursive: true, force: true });
     }
   });
 
   test('keeps path-scoped matches ahead of older content-only fallback matches', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tauren-origin-priority-'));
+    const { root, workspace, store } = await createScope('tauren-origin-priority-');
 
     try {
-      const sessionFile = path.join(dir, 'session.jsonl');
+      const sessionFile = path.join(store, 'session.jsonl');
       await fs.writeFile(sessionFile, [
-        JSON.stringify({ type: 'session', id: 'session', cwd: dir, timestamp: '2026-01-01T00:00:00.000Z' }),
+        JSON.stringify({ type: 'session', id: 'session', cwd: workspace, timestamp: '2026-01-01T00:00:00.000Z' }),
         JSON.stringify({
           type: 'message',
           id: 'old-path-message',
@@ -105,25 +113,25 @@ suite('SessionOriginTracer', () => {
       const match = await traceOrigin([{
         kind: 'selection',
         path: 'src/current.ts',
-        absolutePath: path.join(dir, 'src', 'current.ts'),
+        absolutePath: path.join(workspace, 'src', 'current.ts'),
         text: 'export const priority = true;'
-      }], { sessionFiles: [sessionFile] });
+      }], { sbxWorkspace: workspace, sbxSessionStore: store, sessionFiles: [sessionFile] });
 
       assert.strictEqual(match?.recordId, 'current-path-call');
       assert.strictEqual(match?.filePath, 'src/current.ts');
       assert.strictEqual(match?.timestamp, '2026-01-02T00:00:01.000Z');
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(root, { recursive: true, force: true });
     }
   });
 
   test('falls back to selected text when the current path does not match the original edit path', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tauren-origin-moved-'));
+    const { root, workspace, store } = await createScope('tauren-origin-moved-');
 
     try {
-      const sessionFile = path.join(dir, 'session.jsonl');
+      const sessionFile = path.join(store, 'session.jsonl');
       await fs.writeFile(sessionFile, [
-        JSON.stringify({ type: 'session', id: 'session', cwd: dir, timestamp: '2026-01-01T00:00:00.000Z' }),
+        JSON.stringify({ type: 'session', id: 'session', cwd: workspace, timestamp: '2026-01-01T00:00:00.000Z' }),
         JSON.stringify({
           type: 'message',
           id: 'edit-message',
@@ -143,25 +151,25 @@ suite('SessionOriginTracer', () => {
       const match = await traceOrigin([{
         kind: 'selection',
         path: 'src/new.ts',
-        absolutePath: path.join(dir, 'src', 'new.ts'),
+        absolutePath: path.join(workspace, 'src', 'new.ts'),
         text: 'export const moved = true;'
-      }], { sessionFiles: [sessionFile] });
+      }], { sbxWorkspace: workspace, sbxSessionStore: store, sessionFiles: [sessionFile] });
 
       assert.strictEqual(match?.sessionPath, sessionFile);
       assert.strictEqual(match?.filePath, 'src/old.ts');
       assert.strictEqual(match?.recordId, 'edit-call');
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(root, { recursive: true, force: true });
     }
   });
 
   test('skips matches from sessions whose stored cwd no longer exists', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tauren-origin-missing-cwd-'));
+    const { root, workspace, store } = await createScope('tauren-origin-missing-cwd-');
 
     try {
-      const missingCwdSession = path.join(dir, 'missing.jsonl');
-      const validSession = path.join(dir, 'valid.jsonl');
-      const missingCwd = path.join(dir, 'missing-workspace');
+      const missingCwdSession = path.join(store, 'missing.jsonl');
+      const validSession = path.join(store, 'valid.jsonl');
+      const missingCwd = path.join(root, 'missing-workspace');
 
       await fs.writeFile(missingCwdSession, [
         JSON.stringify({ type: 'session', id: 'missing', cwd: missingCwd, timestamp: '2026-01-01T00:00:00.000Z' }),
@@ -182,7 +190,7 @@ suite('SessionOriginTracer', () => {
       ].join('\n'));
 
       await fs.writeFile(validSession, [
-        JSON.stringify({ type: 'session', id: 'valid', cwd: dir, timestamp: '2026-01-02T00:00:00.000Z' }),
+        JSON.stringify({ type: 'session', id: 'valid', cwd: workspace, timestamp: '2026-01-02T00:00:00.000Z' }),
         JSON.stringify({
           type: 'message',
           id: 'valid-message',
@@ -202,24 +210,24 @@ suite('SessionOriginTracer', () => {
       const match = await traceOrigin([{
         kind: 'selection',
         path: 'src/example.ts',
-        absolutePath: path.join(dir, 'src', 'example.ts'),
+        absolutePath: path.join(workspace, 'src', 'example.ts'),
         text: 'const exists = true;'
-      }], { sessionFiles: [missingCwdSession, validSession] });
+      }], { sbxWorkspace: workspace, sbxSessionStore: store, sessionFiles: [missingCwdSession, validSession] });
 
       assert.strictEqual(match?.sessionPath, validSession);
       assert.strictEqual(match?.recordId, 'valid-call');
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(root, { recursive: true, force: true });
     }
   });
 
   test('finds file origin from write tool calls by path', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tauren-origin-write-'));
+    const { root, workspace, store } = await createScope('tauren-origin-write-');
 
     try {
-      const sessionFile = path.join(dir, 'session.jsonl');
+      const sessionFile = path.join(store, 'session.jsonl');
       await fs.writeFile(sessionFile, [
-        JSON.stringify({ type: 'session', id: 'session', cwd: dir, timestamp: '2026-01-01T00:00:00.000Z' }),
+        JSON.stringify({ type: 'session', id: 'session', cwd: workspace, timestamp: '2026-01-01T00:00:00.000Z' }),
         JSON.stringify({
           type: 'message',
           id: 'write-message',
@@ -239,14 +247,14 @@ suite('SessionOriginTracer', () => {
       const match = await traceOrigin([{
         kind: 'file',
         path: 'src/new.ts',
-        absolutePath: path.join(dir, 'src', 'new.ts')
-      }], { sessionFiles: [sessionFile] });
+        absolutePath: path.join(workspace, 'src', 'new.ts')
+      }], { sbxWorkspace: workspace, sbxSessionStore: store, sessionFiles: [sessionFile] });
 
       assert.strictEqual(match?.sessionPath, sessionFile);
       assert.strictEqual(match?.recordId, 'write-call');
       assert.strictEqual(match?.toolName, 'write');
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(root, { recursive: true, force: true });
     }
   });
 });

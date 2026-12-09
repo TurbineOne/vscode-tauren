@@ -3,7 +3,7 @@ import type { CommandProviderConfiguration } from '../sbx/commandProvider';
 import { parseWebviewCustomUiTheme } from '../webviewProtocol/values';
 import type { WebviewCustomUiTheme } from '../webviewProtocol/types';
 import type { VoiceHandsFreeSensitivity, VoiceLanguage, VoiceModelId, VoiceTranscriptAction } from '../voice/types';
-import { settingDefinitions, type SettingValue, type TaurenBackend, type TaurenSettingId } from './settingsRegistry';
+import { settingDefinitions, type SettingValue, type TaurenSettingId } from './settingsRegistry';
 
 export const welcomeDismissedStorageKey = 'tauren.welcomeDismissed';
 
@@ -11,11 +11,6 @@ const taurenSettingIds = settingDefinitions
   .filter((definition) => definition.owner === 'tauren')
   .map((definition) => definition.id as TaurenSettingId);
 const taurenExtensionSettingIds = taurenSettingIds.filter((id) => id.startsWith('tauren.extensions.'));
-
-export function getBackendSetting(): TaurenBackend {
-  const value = vscode.workspace.getConfiguration('tauren').get<string>('backend', 'pi');
-  return value === 'sbx' ? value : 'pi';
-}
 
 export interface SbxSettings {
   provider?: CommandProviderConfiguration;
@@ -230,7 +225,6 @@ export function getTaurenSettingValues(globalState?: vscode.Memento): Partial<Re
   const storageRoot = configuration.get<unknown>(sbxStorageRootKey, defaultSbxStorageRoot);
   const sandboxName = configuration.get<unknown>(sbxSandboxNameKey, '');
   return {
-    'tauren.backend': getBackendSetting(),
     'tauren.sbx.storageRoot': typeof storageRoot === 'string' ? storageRoot : defaultSbxStorageRoot,
     'tauren.sbx.sandboxName': typeof sandboxName === 'string' ? sandboxName : '',
     'tauren.outputColors': getOutputColorsSetting(),

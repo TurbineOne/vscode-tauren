@@ -67,10 +67,5 @@ export function createSbxExtensionClient(options: AgentClientOptions, extensionD
     ...getSbxSettings(), extensionDirectory, workspace: cwd, workspaceTrusted: true,
     clientVersion: manifest.extensionVersion, expectedServerVersion: manifest.serverVersion,
     expectedPiVersion: manifest.piSdkVersion, onDiagnostic
-  }, showCredentialDocumentation: async url => {
-    const open = 'Open Credential Documentation';
-    const selected = await vscode.window.showInformationMessage(
-      'Docker Sandboxes manages model credentials on the host. Tauren does not store or send them.', open);
-    if (selected === open) await vscode.env.openExternal(vscode.Uri.parse(url));
   } });
 }

@@ -1,7 +1,4 @@
-export type TaurenBackend = 'pi' | 'sbx';
-
 export type TaurenSettingId =
-  | 'tauren.backend'
   | 'tauren.sbx.storageRoot'
   | 'tauren.sbx.sandboxName'
   | 'tauren.outputColors'
@@ -48,7 +45,7 @@ export type PiSettingId =
   | 'enabledModels'
   | 'enableSkillCommands';
 
-export type TaurenSettingsSection = 'appearance' | 'login' | 'extensions' | 'runtime' | 'scopedModels' | 'voice' | 'workspaceSafety' | 'advanced';
+export type TaurenSettingsSection = 'appearance' | 'extensions' | 'runtime' | 'scopedModels' | 'voice' | 'workspaceSafety' | 'advanced';
 export type SettingsOwner = 'tauren' | 'pi';
 export type SettingControl = 'toggle' | 'select' | 'text' | 'readonlyList' | 'scopedModels';
 export type SettingValue = boolean | string | string[];
@@ -95,11 +92,6 @@ const transportOptions = [
   { value: 'websocket', label: 'WebSocket' },
   { value: 'websocket-cached', label: 'WebSocket (cached)' },
   { value: 'auto', label: 'Auto' }
-] as const satisfies readonly SettingOption[];
-
-const backendOptions = [
-  { value: 'pi', label: 'Pi' },
-  { value: 'sbx', label: 'Docker Sandboxes' }
 ] as const satisfies readonly SettingOption[];
 
 const customUiThemeOptions = [
@@ -175,13 +167,6 @@ const voiceTranscriptActionOptions = [
 
 export const settingsSections = [
   {
-    id: 'login',
-    label: 'Login',
-    eyebrow: 'Backend auth',
-    title: 'Login',
-    description: 'Configure runtime provider authentication for the selected backend.'
-  },
-  {
     id: 'appearance',
     label: 'Appearance',
     eyebrow: 'Tauren host',
@@ -200,14 +185,14 @@ export const settingsSections = [
     label: 'Runtime',
     eyebrow: 'Agent runtime',
     title: 'Runtime',
-    description: 'Backend defaults and runtime behavior. The selected backend remains the source of truth.'
+    description: 'Runtime defaults and behavior. Pi remains the source of truth.'
   },
   {
     id: 'scopedModels',
     label: 'Scoped Models',
     eyebrow: 'Agent runtime',
     title: 'Scoped Models',
-    description: 'Choose and order the models Tauren sends to the selected backend for model cycling.'
+    description: 'Choose and order the models Tauren sends to Pi for model cycling.'
   },
   {
     id: 'voice',
@@ -234,17 +219,6 @@ export const settingsSections = [
 
 export const settingDefinitions = [
   {
-    id: 'tauren.backend',
-    owner: 'tauren',
-    section: 'runtime',
-    label: 'Backend',
-    description: 'Agent backend Tauren should use for sidebar chat.',
-    control: 'select',
-    options: backendOptions,
-    defaultValue: 'pi',
-    liveBehavior: 'reload'
-  },
-  {
     id: 'tauren.sbx.storageRoot',
     owner: 'tauren',
     section: 'runtime',
@@ -260,7 +234,7 @@ export const settingDefinitions = [
     owner: 'tauren',
     section: 'runtime',
     label: 'Docker sandbox name',
-    description: 'Optional sandbox name override when Backend is Docker Sandboxes.',
+    description: 'Optional Docker sandbox name override.',
     control: 'text',
     defaultValue: '',
     helper: 'Leave empty to use options.name from the command provider or derive the name from the workspace folder.',

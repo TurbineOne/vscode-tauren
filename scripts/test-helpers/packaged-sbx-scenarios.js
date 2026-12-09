@@ -120,7 +120,6 @@ async function exercisePackagedSandbox({ extension, run, sbx, ssh, t }) {
       const clients = [];
       const outbound = [];
       const diagnostics = [];
-      const credentialLinks = [];
       const expectedCreate = provider === 'external'
         ? [
           'create', externalKit, workspace, providerAgents, providerSessions,
@@ -193,8 +192,7 @@ async function exercisePackagedSandbox({ extension, run, sbx, ssh, t }) {
         }
       };
       function client({ sessionFile, ...overrides } = {}) {
-        const instance = new SbxClient({ sessionFile, lifecycle: { ...lifecycle, ...overrides }, requestTimeoutMs: requestTimeout,
-          showCredentialDocumentation: url => credentialLinks.push(url) });
+        const instance = new SbxClient({ sessionFile, lifecycle: { ...lifecycle, ...overrides }, requestTimeoutMs: requestTimeout });
         instance.onError(value => diagnostics.push(value.includes(secret)));
         clients.push(instance);
         return instance;
@@ -262,11 +260,6 @@ async function exercisePackagedSandbox({ extension, run, sbx, ssh, t }) {
         assert.match(firstContents, /tools-roundtrip/);
         assert.match(await fs.readFile(secondFile, 'utf8'), /source=rpc/);
         t.diagnostic(`${provider}: real tools ran over SSH, and independent Pi histories reached the same host session store.`);
-
-        const callsBeforeCredentials = outbound.length;
-        await first.loginWithApiKey(offlineModel.provider, secret);
-        assert.equal(outbound.length, callsBeforeCredentials, 'Credential guidance must not send an RPC call');
-        assert.deepEqual(credentialLinks, ['https://docs.docker.com/ai/sandboxes/credentials/']);
 
         await second.closeSession();
         const resumed = client({ sessionFile: secondFile });

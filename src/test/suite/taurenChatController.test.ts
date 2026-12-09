@@ -1773,56 +1773,23 @@ suite('TaurenChatController', () => {
     harness.controller.dispose();
   });
 
-  test('login slash command opens Settings Login without prompting Pi', async () => {
+  test('login and logout slash commands report unsupported without prompting Pi', async () => {
     const client = new FakePiClient();
     const harness = createControllerHarness([client]);
 
     await harness.controller.handleWebviewMessage({ type: 'submit', text: '/login' });
+    await harness.controller.handleWebviewMessage({ type: 'submit', text: '/logout' });
     await flushPromises();
 
-    assert.strictEqual(lastState(harness).chatFace, 'settings');
-    assert.strictEqual(lastState(harness).settingsSection, 'login');
+    assert.notStrictEqual(lastState(harness).chatFace, 'settings');
     assert.deepStrictEqual(client.prompts, []);
-    harness.controller.dispose();
-  });
-
-  test('credential guidance bypasses both secret-entry flows and credential changes', async () => {
-    const guidanceArgs: unknown[][] = [];
-    const client = Object.assign(new FakePiClient(), {
-      openCredentialDocumentation: async (...args: unknown[]) => { guidanceArgs.push(args); },
-      getAuthProviders: async () => { assert.fail('Guidance should not require provider discovery'); },
-      loginWithApiKey: async () => { assert.fail('Should not attempt API-key login'); },
-      loginWithOAuth: async () => { assert.fail('Should not attempt OAuth login'); },
-      logoutAuthProvider: async () => { assert.fail('Should not attempt logout'); }
-    });
-    const harness = createControllerHarness([client], {
-      inputSecret: async () => { assert.fail('Should not ask for a secret'); }
-    });
-
-    await harness.controller.handleWebviewMessage({ type: 'submit', text: '/login' });
-    assert.notStrictEqual(harness.controller.getStateMessage().chatFace, 'settings');
-    await harness.controller.handleWebviewMessage({ type: 'authLogin', providerId: 'provider', authType: 'api_key' });
-    await harness.controller.handleWebviewMessage({ type: 'authLogin', providerId: 'provider', authType: 'oauth' });
-    await harness.controller.handleWebviewMessage({ type: 'authLogout', providerId: 'provider' });
-    await harness.controller.runLocalSlashCommand('logout');
-
-    assert.deepStrictEqual(guidanceArgs, [[], [], [], [], []]);
-    assert.deepStrictEqual(harness.notifications, []);
-    harness.controller.dispose();
-  });
-
-  test('failure to open credential guidance does not fall back to entering credentials', async () => {
-    const client = Object.assign(new FakePiClient(), {
-      openCredentialDocumentation: async () => { throw new Error('Browser unavailable'); },
-      getAuthProviders: async () => { assert.fail('Should not fall back to provider discovery'); }
-    });
-    const harness = createControllerHarness([client], {
-      inputSecret: async () => { assert.fail('Should not ask for a secret'); }
-    });
-
-    await harness.controller.handleWebviewMessage({ type: 'authLogin', providerId: 'provider', authType: 'api_key' });
-
-    assert.deepStrictEqual(harness.notifications, [{ message: 'Browser unavailable', type: 'warning' }]);
+    assert.deepStrictEqual(
+      lastState(harness).messages?.map((message) => ({ role: message.role, text: message.text })),
+      [
+        { role: 'system', text: '/login is a Pi terminal command that is not supported in the VS Code sidebar yet.' },
+        { role: 'system', text: '/logout is a Pi terminal command that is not supported in the VS Code sidebar yet.' }
+      ]
+    );
     harness.controller.dispose();
   });
 
@@ -3491,7 +3458,6 @@ type ControllerHarnessOptions = {
   cwd?: string;
   getCwd?: () => string | undefined;
   extensionUi?: TaurenChatControllerOptions['extensionUi'];
-  inputSecret?: TaurenChatControllerOptions['inputSecret'];
   stateScheduler?: StatePublisherScheduler;
   initialSessionFile?: string;
   onSessionFileChange?: (sessionFile: string | undefined) => void;
@@ -3539,7 +3505,6 @@ function createControllerHarness(
       toasts.push(message);
     },
     extensionUi: options.extensionUi,
-    inputSecret: options.inputSecret,
     stateScheduler: options.stateScheduler,
     initialSessionFile: options.initialSessionFile,
     onSessionFileChange: options.onSessionFileChange,

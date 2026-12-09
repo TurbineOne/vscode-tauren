@@ -1,8 +1,6 @@
 import { ChatSession, type ChatImage, type ChatSnapshotState } from './chat/chatSession';
 import { createWebviewStateMessage } from './sidebar/chatWebview';
 import type {
-  WebviewAuthProvider,
-  WebviewAuthState,
   WebviewMessage,
   WebviewSlashCommand,
   WebviewStateMessage
@@ -14,7 +12,6 @@ import type { ComposerCompletionApplication, ComposerCompletionApplied, Composer
 import type { TaurenChatControllerOptions } from './controller/types';
 import type {
   PiImageContent,
-  PiOAuthLoginCallbacks,
   PiPromptStreamingBehavior
 } from './pi/types';
 import type { AgentEvent } from './agent/types';
@@ -79,8 +76,6 @@ export class TaurenChatController {
   private pendingRecoveryClient: AgentClient | undefined;
   private workspaceWaitingNoticeAdded = false;
   private workspaceWarningNoticeAdded = false;
-  private authState: WebviewAuthState = { providers: [] };
-  private authAbortController: AbortController | undefined;
 
   public constructor(private readonly options: TaurenChatControllerOptions) {
     this.sessionDiffController = new SessionDiffController({
@@ -207,7 +202,6 @@ export class TaurenChatController {
       hasBusyOpenSession: options.hasBusyOpenSession,
       getHotkeysMarkdown: options.getHotkeysMarkdown,
       showSettings: (section) => this.showSettings(section),
-      showLoginSettings: (mode) => this.showLoginSettings(mode),
       startNewSession: () => this.startNewSession()
     });
 
@@ -335,7 +329,6 @@ export class TaurenChatController {
         this.postState();
         void this.refreshSessionDiffStats();
         void this.refreshSessionMeta({ startClient: true });
-        void this.refreshAuthProviders({ startClient: true });
         void this.sessionView.refreshSessions();
         return;
       case 'newSession':
@@ -363,9 +356,6 @@ export class TaurenChatController {
         return;
       case 'setSettingsSection':
         this.settingsView.setActiveSection(message.section);
-        if (message.section === 'login') {
-          void this.refreshAuthProviders({ startClient: true });
-        }
         return;
       case 'updateSetting':
         await this.updateSetting(message.settingId, message.value);
@@ -387,18 +377,6 @@ export class TaurenChatController {
         return;
       case 'voiceStopRecording':
         await this.options.voiceController?.stopRecording();
-        return;
-      case 'authLogin':
-        await this.loginAuthProvider(message.providerId, message.authType);
-        return;
-      case 'authLogout':
-        await this.logoutAuthProvider(message.providerId);
-        return;
-      case 'authRefresh':
-        await this.refreshAuthProviders({ startClient: true, force: true });
-        return;
-      case 'authCancel':
-        this.cancelAuthFlow();
         return;
       case 'refreshSessions':
         await this.sessionView.refreshSessions();
@@ -583,10 +561,6 @@ export class TaurenChatController {
         this.session.addErrorMessage(getErrorMessage(error));
         this.postState();
       }
-      return;
-    }
-
-    if ((name === 'login' || name === 'logout') && await this.openCredentialDocumentation()) {
       return;
     }
 
@@ -831,7 +805,6 @@ export class TaurenChatController {
         this.sessionHistory.isLoading || this.sessionMetadata.isInitialMetadataLoading
       ),
       settingsView: this.settingsView.getWebviewState(),
-      ...(hasAuthStatePayload(this.authState) ? { auth: this.authState } : {}),
       ...(this.options.voiceController ? { voice: this.options.voiceController.getState() } : {})
     });
 
@@ -854,305 +827,6 @@ export class TaurenChatController {
     if (section) {
       this.settingsView.setActiveSection(section);
     }
-  }
-
-  private showLoginSettings(_mode: 'login' | 'logout'): void {
-    this.showSettings('login');
-    void this.refreshAuthProviders({ startClient: true, force: true });
-  }
-
-  private async refreshAuthProviders(options: { startClient?: boolean; force?: boolean } = {}): Promise<void> {
-    if (this.authState.refreshing && !options.force) {
-      return;
-    }
-
-    if (!options.startClient && !this.getExistingClient()) {
-      return;
-    }
-
-    const client = options.startClient
-      ? this.getPiStartupCwdState().status === 'ready'
-        ? this.getClient()
-        : undefined
-      : this.getExistingClient();
-    if (!client?.getAuthProviders) {
-      return;
-    }
-
-    this.authState = { ...this.authState, refreshing: true, error: undefined };
-    this.postState();
-
-    try {
-      const result = await client.getAuthProviders();
-      this.authState = {
-        providers: result.providers,
-        ...(this.authState.busyProviderId ? { busyProviderId: this.authState.busyProviderId } : {}),
-        ...(this.authState.busyAction ? { busyAction: this.authState.busyAction } : {}),
-        ...(this.authState.progress ? { progress: this.authState.progress } : {})
-      };
-    } catch (error) {
-      this.authState = {
-        ...this.authState,
-        refreshing: false,
-        error: getErrorMessage(error)
-      };
-      this.options.showNotification(getErrorMessage(error), 'warning');
-      this.postState();
-      return;
-    }
-
-    this.postState();
-  }
-
-  private async openCredentialDocumentation(): Promise<boolean> {
-    if (this.getPiStartupCwdState().status !== 'ready') {
-      return false;
-    }
-
-    try {
-      const client = this.getClient();
-      if (!client.openCredentialDocumentation) {
-        return false;
-      }
-      await client.openCredentialDocumentation();
-    } catch (error) {
-      const message = getErrorMessage(error);
-      this.authState = { ...this.authState, error: message };
-      this.options.showNotification(message, 'warning');
-      this.postState();
-    }
-    return true;
-  }
-
-  private async loginAuthProvider(providerId: string, authType?: WebviewAuthProvider['authType']): Promise<void> {
-    if (this.authState.busyProviderId || this.session.isBusy || await this.openCredentialDocumentation()) {
-      return;
-    }
-
-    const provider = await this.resolveAuthProvider(providerId, authType);
-    if (!provider) {
-      return;
-    }
-
-    if (provider.authType === 'api_key') {
-      await this.loginAuthProviderWithApiKey(provider);
-    } else {
-      await this.loginAuthProviderWithOAuth(provider);
-    }
-  }
-
-  private async resolveAuthProvider(providerId: string, authType?: WebviewAuthProvider['authType']): Promise<WebviewAuthProvider | undefined> {
-    const matchesProvider = (candidate: WebviewAuthProvider) => (
-      candidate.id === providerId && (!authType || candidate.authType === authType)
-    );
-    let provider = this.authState.providers.find(matchesProvider);
-
-    if (!provider) {
-      await this.refreshAuthProviders({ startClient: true, force: true });
-      provider = this.authState.providers.find(matchesProvider);
-    }
-
-    if (!provider) {
-      const message = `Authentication provider not found: ${providerId}`;
-      this.authState = { ...this.authState, error: message };
-      this.options.showNotification(message, 'warning');
-      this.postState();
-      return undefined;
-    }
-
-    return provider;
-  }
-
-  private async loginAuthProviderWithApiKey(provider: WebviewAuthProvider): Promise<void> {
-    const apiKey = await this.options.inputSecret?.(
-      `API key for ${provider.name}`,
-      'Paste API key',
-      'The key is stored in Pi auth.json and is not sent to the Tauren webview.'
-    );
-
-    if (!apiKey) {
-      return;
-    }
-
-    const client = this.getClient();
-    if (!client.loginWithApiKey) {
-      this.options.showNotification('Pi auth is not available in this session.', 'warning');
-      return;
-    }
-
-    this.authState = {
-      ...this.authState,
-      busyProviderId: provider.id,
-      busyAction: 'login',
-      progress: { providerId: provider.id, message: `Saving API key for ${provider.name}…` },
-      error: undefined
-    };
-    this.postState();
-
-    try {
-      const result = await client.loginWithApiKey(provider.id, apiKey);
-      this.options.showToast?.(result.message, 'success');
-      this.authState = { providers: this.authState.providers };
-      await this.afterAuthChanged();
-    } catch (error) {
-      this.authState = { ...this.authState, busyProviderId: undefined, busyAction: undefined, progress: undefined, error: getErrorMessage(error) };
-      this.options.showNotification(getErrorMessage(error), 'warning');
-      this.postState();
-    }
-  }
-
-  private async loginAuthProviderWithOAuth(provider: WebviewAuthProvider): Promise<void> {
-    const client = this.getClient();
-    if (!client.loginWithOAuth) {
-      this.options.showNotification('Pi OAuth login is not available in this session.', 'warning');
-      return;
-    }
-
-    const abortController = new AbortController();
-    this.authAbortController = abortController;
-    this.authState = {
-      ...this.authState,
-      busyProviderId: provider.id,
-      busyAction: 'login',
-      progress: { providerId: provider.id, message: `Starting login for ${provider.name}…` },
-      error: undefined
-    };
-    this.postState();
-
-    const callbacks: PiOAuthLoginCallbacks = {
-      onAuth: (info) => {
-        this.authState = {
-          ...this.authState,
-          progress: {
-            providerId: provider.id,
-            message: info.instructions ?? `Complete login for ${provider.name} in your browser. If the callback does not complete, use the manual prompt.`,
-            url: info.url
-          }
-        };
-        this.postState();
-        void this.options.openExternalUrl?.(info.url);
-      },
-      onDeviceCode: (info) => {
-        this.authState = {
-          ...this.authState,
-          progress: {
-            providerId: provider.id,
-            message: `Enter this code at ${info.verificationUri}. Waiting for authentication…`,
-            userCode: info.userCode,
-            verificationUri: info.verificationUri
-          }
-        };
-        this.postState();
-        void this.options.openExternalUrl?.(info.verificationUri);
-      },
-      onPrompt: async (prompt) => {
-        const value = await this.options.inputSecret?.(prompt.message, prompt.placeholder, 'OAuth input is kept out of Tauren webview state.');
-        if (value === undefined || (!prompt.allowEmpty && !value.trim())) {
-          throw new Error('Login cancelled');
-        }
-        return value;
-      },
-      onProgress: (message) => {
-        this.authState = { ...this.authState, progress: { providerId: provider.id, message } };
-        this.postState();
-      },
-      onManualCodeInput: async () => {
-        const value = await this.options.inputSecret?.(
-          `Manual code for ${provider.name}`,
-          provider.usesCallbackServer ? 'Paste redirect URL or authorization code' : 'Paste authorization code',
-          'Use this if browser callback did not complete automatically.'
-        );
-        if (!value?.trim()) {
-          throw new Error('Login cancelled');
-        }
-        return value;
-      },
-      onSelect: async (prompt) => {
-        const labels = prompt.options.map((option) => option.label);
-        const picked = await this.options.extensionUi?.select?.(prompt.message, labels);
-        return picked ? prompt.options[labels.indexOf(picked)]?.id : undefined;
-      },
-      signal: abortController.signal
-    };
-
-    try {
-      const result = await client.loginWithOAuth(provider.id, callbacks);
-      this.options.showToast?.(result.message, 'success');
-      if (this.authAbortController === abortController) {
-        this.authAbortController = undefined;
-      }
-      this.authState = { providers: this.authState.providers };
-      await this.afterAuthChanged();
-    } catch (error) {
-      const message = getErrorMessage(error);
-      const cancelled = message === 'Login cancelled' || abortController.signal.aborted;
-      if (this.authAbortController === abortController) {
-        this.authAbortController = undefined;
-      }
-      this.authState = {
-        ...this.authState,
-        busyProviderId: undefined,
-        busyAction: undefined,
-        progress: undefined,
-        error: cancelled ? undefined : message
-      };
-      if (!cancelled) {
-        this.options.showNotification(message, 'warning');
-      }
-      this.postState();
-    }
-  }
-
-  private async logoutAuthProvider(providerId: string): Promise<void> {
-    if (this.authState.busyProviderId || await this.openCredentialDocumentation()) {
-      return;
-    }
-
-    const client = this.getClient();
-    if (!client.logoutAuthProvider) {
-      this.options.showNotification('Pi auth logout is not available in this session.', 'warning');
-      return;
-    }
-
-    this.authState = {
-      ...this.authState,
-      busyProviderId: providerId,
-      busyAction: 'logout',
-      progress: { providerId, message: 'Removing stored credentials…' },
-      error: undefined
-    };
-    this.postState();
-
-    try {
-      const result = await client.logoutAuthProvider(providerId);
-      this.options.showToast?.(result.message, 'success');
-      this.authState = { providers: this.authState.providers };
-      await this.afterAuthChanged();
-    } catch (error) {
-      this.authState = { ...this.authState, busyProviderId: undefined, busyAction: undefined, progress: undefined, error: getErrorMessage(error) };
-      this.options.showNotification(getErrorMessage(error), 'warning');
-      this.postState();
-    }
-  }
-
-  private cancelAuthFlow(): void {
-    this.authAbortController?.abort();
-    this.authAbortController = undefined;
-    this.authState = {
-      ...this.authState,
-      busyProviderId: undefined,
-      busyAction: undefined,
-      progress: undefined,
-      error: undefined
-    };
-    this.postState();
-  }
-
-  private async afterAuthChanged(): Promise<void> {
-    await this.refreshAuthProviders({ startClient: true, force: true });
-    await this.refreshSessionMeta({ startClient: true, force: true });
-    await this.refreshSlashCommands({ startClient: true, force: true });
-    this.postState();
   }
 
   private async updateSetting(settingId: SettingId, value: SettingValue): Promise<void> {
@@ -1392,7 +1066,7 @@ export class TaurenChatController {
       kind: 'queue',
       title: `/${commandName} not queued`,
       status: 'error',
-      summary: `Sidebar commands are not available while ${getAgentRuntimeWorkingText(this.getBackend())}.`
+      summary: `Sidebar commands are not available while ${getAgentRuntimeWorkingText()}.`
     });
     this.postState();
   }
@@ -1405,10 +1079,6 @@ export class TaurenChatController {
       summary: 'Wait for context compaction to finish before sending another message.'
     });
     this.postState();
-  }
-
-  private getBackend(): unknown {
-    return this.options.getTaurenSettingValues?.()['tauren.backend'];
   }
 
   public hasSessionDiffStatsTarget(): boolean {
@@ -1641,13 +1311,4 @@ function toChatImages(images: PiPromptImageAttachment[]): ChatImage[] | undefine
     mimeType: image.mimeType,
     alt: image.label
   }));
-}
-
-function hasAuthStatePayload(state: WebviewAuthState): boolean {
-  return state.providers.length > 0
-    || Boolean(state.refreshing)
-    || Boolean(state.busyProviderId)
-    || Boolean(state.busyAction)
-    || Boolean(state.progress)
-    || Boolean(state.error);
 }

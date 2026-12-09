@@ -402,19 +402,6 @@
       "title": "Tauren",
       "type": "object",
       "properties": {
-        "tauren.backend": {
-          "type": "string",
-          "default": "pi",
-          "enum": [
-            "pi",
-            "sbx"
-          ],
-          "enumDescriptions": [
-            "Use the bundled Pi SDK backend.",
-            "Run Pi in Docker Sandboxes."
-          ],
-          "description": "Agent backend Tauren should use for sidebar chat."
-        },
         "tauren.sbx.commandProvider": {
           "type": "object",
           "default": {

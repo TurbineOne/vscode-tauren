@@ -23,7 +23,6 @@ suite('Webview state helpers', () => {
     assert.strictEqual(initialWebviewState.startupResourcesLoaded, false);
     assert.strictEqual(initialWebviewState.allowRemoteImages, false);
     assert.strictEqual(initialWebviewState.welcomeDismissed, false);
-    assert.deepStrictEqual(initialWebviewState.auth, { providers: [] });
     assert.deepStrictEqual(initialWebviewState.promptImages, []);
     assert.deepStrictEqual(initialWebviewState.sessions, []);
   });
@@ -59,18 +58,6 @@ suite('Webview state helpers', () => {
       lane: 'sessions',
       chatFace: 'settings',
       settingsSection: 'runtime',
-      auth: {
-        providers: [{
-          id: 'anthropic',
-          name: 'Anthropic',
-          authType: 'oauth',
-          configured: true,
-          canLogout: true,
-          storedCredentialType: 'oauth',
-          secret: 'not-kept'
-        }],
-        progress: { message: 'Waiting', userCode: 'ABCD-EFGH' }
-      },
       sessions: [{ path: '/session.jsonl' }],
       sessionsRefreshing: true,
       sessionsError: 'failed',
@@ -102,15 +89,6 @@ suite('Webview state helpers', () => {
     assert.deepStrictEqual(parsed.startupResources, [{ name: 'Context', items: ['AGENTS.md'] }]);
     assert.strictEqual(parsed.allowRemoteImages, false);
     assert.strictEqual(parsed.welcomeDismissed, true);
-    assert.deepStrictEqual(parsed.auth.providers[0], {
-      id: 'anthropic',
-      name: 'Anthropic',
-      authType: 'oauth',
-      configured: true,
-      canLogout: true,
-      storedCredentialType: 'oauth'
-    });
-    assert.strictEqual(parsed.auth.progress?.userCode, 'ABCD-EFGH');
     assert.strictEqual(parsed.sessions[0]?.path, '/session.jsonl');
     assert.deepStrictEqual(parsed.sessionSearch, {
       requestId: 2,

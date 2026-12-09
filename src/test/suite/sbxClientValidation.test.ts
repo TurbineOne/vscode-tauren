@@ -8,7 +8,7 @@ suite('sbx client payload validation', () => {
 
   test('all object results reject invalid roots without exposing payloads', () => {
     const decoders = [validate.validateState, validate.validateStats, validate.validateModel, validate.validateModels,
-      validate.validateCommands, validate.validateStartupResources, validate.validateAuthProviders, validate.validateCompact,
+      validate.validateCommands, validate.validateStartupResources, validate.validateCompact,
       validate.validateExport, validate.validateLastAssistantText, validate.validateMessages, validate.validateSessionResult,
       validate.validateForkMessages, validate.validateCompletionCapabilities, validate.validateCompletionResult];
     for (const decode of decoders) {
@@ -43,18 +43,6 @@ suite('sbx client payload validation', () => {
     assert.equal(validate.validateStartupResources(resources), resources);
     for (const value of [{ sections: [{}] }, { sections: [{ name: 'Skills', items: [false] }] }]) {
       rejects(validate.validateStartupResources, value);
-    }
-  });
-
-  test('validates required auth fields and closed auth enumerations', () => {
-    const provider = { id: 'p', name: 'Provider', authType: 'oauth', configured: true, canLogout: false,
-      source: 'environment', storedCredentialType: 'api_key', usesCallbackServer: false };
-    const result = { providers: [provider] };
-    assert.equal(validate.validateAuthProviders(result), result);
-    rejects(validate.validateAuthProviders, {});
-    for (const patch of [{ id: undefined }, { authType: 'other' }, { configured: 'yes' }, { canLogout: undefined },
-      { source: 'other' }, { storedCredentialType: false }, { usesCallbackServer: 1 }]) {
-      rejects(validate.validateAuthProviders, { providers: [{ ...provider, ...patch }] });
     }
   });
 

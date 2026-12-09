@@ -16,7 +16,7 @@ suite('SBX session discovery', () => {
   let earlier: string;
   let originInputs: TraceOriginInput[];
 
-  const options = () => ({ backend: 'sbx' as const, sbxWorkspace: workspace, sbxSessionStore: store });
+  const options = () => ({ sbxWorkspace: workspace, sbxSessionStore: store });
 
   async function writeSession(file: string, id: string, cwd: string, timestamp: string, parentSession?: string) {
     await writeFile(file, [
@@ -91,7 +91,7 @@ suite('SBX session discovery', () => {
     const original = process.env.PI_CODING_AGENT_SESSION_DIR;
     process.env.PI_CODING_AGENT_SESSION_DIR = join(root, 'local');
     try {
-      assert.strictEqual((await traceOrigin(originInputs))?.sessionPath, localFile);
+      assert.strictEqual(await traceOrigin(originInputs), undefined);
       for (const invalidScope of [
         { sbxSessionStore: undefined },
         { sbxWorkspace: undefined },

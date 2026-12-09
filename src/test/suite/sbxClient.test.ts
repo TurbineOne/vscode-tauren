@@ -3,9 +3,9 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { SbxClient, SBX_CREDENTIAL_DOCUMENTATION, type SbxClientOptions } from '../../sbx/sbxClient';
+import { SbxClient, type SbxClientOptions } from '../../sbx/sbxClient';
 import { SBX_READINESS_COMMAND, type SandboxLifecycleOptions } from '../../sbx/lifecycle';
-import type { PiEvent, PiOAuthLoginCallbacks } from '../../pi/types';
+import type { PiEvent } from '../../pi/types';
 import type { MessageConnection } from '@tauren/shared/sbx/protocol';
 import { createCancellingExtensionUi } from '../../extensionUi/types';
 
@@ -59,7 +59,6 @@ async function createFixture(mode = 'real') {
   const agent = path.join(directory, 'agent');
   const clients: SbxClient[] = [];
   const connections: MessageConnection[] = [];
-  const docs: string[] = [];
   const commands: string[][] = [];
   await Promise.all([workspace, agent].map(value => fs.mkdir(value)));
   await fs.writeFile(path.join(agent, 'settings.json'), JSON.stringify({
@@ -97,9 +96,9 @@ async function createFixture(mode = 'real') {
     configureConnection: connection => { connections.push(connection); }
   };
   return {
-    directory, workspace, lifecycle, docs, commands, connections,
+    directory, workspace, lifecycle, commands, connections,
     client(overrides: Partial<SbxClientOptions> = {}) {
-      const client = new SbxClient({ lifecycle, showCredentialDocumentation: url => { docs.push(url); },
+      const client = new SbxClient({ lifecycle,
         requestTimeoutMs: 15_000, ...overrides });
       clients.push(client);
       return client;
@@ -235,25 +234,6 @@ suite('SBX client offline integration', function () {
       await client.prompt('/fixture-ui');
       assert.equal(await notification, 'fixture-ui:second:typed');
       assert.deepEqual(calls, [['Pick fixture', ['first', 'second']], ['Type fixture', 'placeholder']]);
-    } finally { await fixture.close(); }
-  });
-
-  test('auth entrypoints only show credential documentation, never call callbacks or open a connection', async () => {
-    const fixture = await createFixture();
-    try {
-      const client = fixture.client();
-      const forbidden = () => { throw new Error('OAuth callback must not be called'); };
-      const callbacks: PiOAuthLoginCallbacks = { onAuth: forbidden, onDeviceCode: forbidden,
-        onPrompt: forbidden, onSelect: forbidden, onProgress: forbidden, onManualCodeInput: forbidden };
-      await client.loginWithApiKey('offline', 'SECRET-MUST-NOT-LEAVE-HOST');
-      await client.loginWithOAuth('offline', callbacks);
-      await client.logoutAuthProvider('offline');
-      assert.deepEqual(fixture.docs, Array(3).fill(SBX_CREDENTIAL_DOCUMENTATION));
-      assert.deepEqual(fixture.commands, []);
-      assert.deepEqual(await fixture.records(), []);
-      await client.getState();
-      await client.loginWithApiKey('offline', 'SECRET-MUST-NOT-LEAVE-HOST');
-      assert.doesNotMatch(JSON.stringify(await fixture.records()), /SECRET-MUST-NOT-LEAVE-HOST|auth\.login/);
     } finally { await fixture.close(); }
   });
 

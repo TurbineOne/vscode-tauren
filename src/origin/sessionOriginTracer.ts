@@ -1,5 +1,4 @@
-import type { AgentSessionBackend } from '../sessions/agentSessionList';
-import { discoverSbxSessionFiles, listPiSessionCandidates, type SbxSessionScope } from '../sessions/piSessionList';
+import { discoverSbxSessionFiles, type SbxSessionScope } from '../sessions/piSessionList';
 import {
   traceOrigin as scanSessionOrigins,
   type TraceOriginInput,
@@ -9,16 +8,9 @@ import {
 export type { TraceOriginInput, TraceOriginMatch } from '@tauren/shared/sessions/sessionOriginTracer';
 
 export type TraceOriginOptions = SbxSessionScope & {
-  backend?: AgentSessionBackend;
   cwd?: string;
   currentSessionFile?: string;
   sessionFiles?: string[];
-};
-
-type SessionCandidate = {
-  path: string;
-  id?: string;
-  cwd?: string;
 };
 
 export async function traceOrigin(
@@ -30,52 +22,5 @@ export async function traceOrigin(
     return undefined;
   }
 
-  if (options.backend === 'sbx') {
-    return scanSessionOrigins(inputs, await discoverSbxSessionFiles(options, options.sessionFiles));
-  }
-
-  const sessions = await getSessionCandidates(options);
-  return scanSessionOrigins(inputs, {
-    sessionFiles: sessions.map((session) => session.path),
-    sessionMetadata: new Map(sessions.map((session) => [session.path, session]))
-  });
-}
-
-async function getSessionCandidates(options: TraceOriginOptions): Promise<SessionCandidate[]> {
-  if (options.sessionFiles) {
-    return dedupeSessions(options.sessionFiles.map((sessionPath) => ({ path: sessionPath })));
-  }
-
-  const sessions = await listPiSessionCandidates({
-    cwd: options.cwd,
-    currentSessionFile: options.currentSessionFile
-  });
-
-  return dedupeSessions(sessions.map((session) => ({
-    path: session.path,
-    id: session.id,
-    cwd: session.cwd
-  })));
-}
-
-function dedupeSessions(sessions: SessionCandidate[]): SessionCandidate[] {
-  const result: SessionCandidate[] = [];
-  const seen = new Set<string>();
-
-  for (const session of sessions) {
-    const normalizedPath = normalizePath(session.path);
-
-    if (!normalizedPath || seen.has(normalizedPath)) {
-      continue;
-    }
-
-    seen.add(normalizedPath);
-    result.push(session);
-  }
-
-  return result;
-}
-
-function normalizePath(value: string | undefined): string {
-  return (value ?? '').replace(/\\/g, '/');
+  return scanSessionOrigins(inputs, await discoverSbxSessionFiles(options, options.sessionFiles));
 }

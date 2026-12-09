@@ -91,25 +91,25 @@ Implement the change in six small, independently verifiable increments. Run `npm
 - ~~Remove Kward branches from `src/taurenChatViewProvider.ts`, `src/taurenChatController.ts`, `src/sessions/agentSessionList.ts`, `src/sessions/taurenSessionManager.ts`, `src/commands/slashCommands.ts`, `src/controller/localSlashCommandController.ts`, `src/shared/agentRuntimeLabels.ts`, and `src/webview/`.~~
 - ~~**Test gate:** `npm run compile` and `npm test` pass with no remaining `kward` references (`rg -i kward src/ package.json` returns empty).~~
 
-### 2. Remove the in-process Pi SDK backend and build pipeline
+### ~~2. Remove the in-process Pi SDK backend and build pipeline~~
 
-Remove `PiSdkClient`, the workspace mutation guard, and the extension-host SDK bundle while preserving `sandbox-server` and `shared` intact.
+~~Remove `PiSdkClient`, the workspace mutation guard, and the extension-host SDK bundle while preserving `sandbox-server` and `shared` intact.~~
 
-- Delete `src/sdk/`, `resources/pi-sdk-runtime/`, `scripts/build-sdk-bundle.js`, `scripts/pi-sdk-peer-runtime.js`, `scripts/verify-pi-sdk-peer-runtime.js`, `scripts/update-pi-sdk.js`, and the Pi SDK-only tests (`piSdkClient.test.ts`, `piSdkIntegration.test.ts`, `piSdkPeerRuntime.test.ts`, `workspaceMutationGuard.test.ts`).
-- Remove `@earendil-works/pi-coding-agent` from the root `package.json` `devDependencies`, remove `compile:sdk`, `verify:pi-sdk`, and `update:pi-sdk` from root `package.json` scripts, and update `scripts/verify-sandbox-sdk-version.js` (and its test) to validate version alignment between `sandbox-server` and `shared` instead of the root lockfile.
-- Remove `tauren.rejectEditWriteOutsideWorkspace` from `package.json`, `src/settings/`, `src/workspace/cwdSafety.ts`, and `src/taurenChatViewProvider.ts`.
-- Remove `resources/pi-sdk-runtime/` exclusions from `src/diff/sessionDiffTracker.ts` and `.vscodeignore`.
-- Remove `listPiSessions` and the backend switch in `src/sessions/agentSessionList.ts`, routing session discovery directly to `listSbxSessions`.
-- **Test gate:** `npm run compile`, `npm run test:shared`, `npm run test:sandbox-server`, and `npm test` pass, and `out/` contains no references to `pi-sdk-runtime`.
+- ~~Delete `src/sdk/`, `resources/pi-sdk-runtime/`, `scripts/build-sdk-bundle.js`, `scripts/pi-sdk-peer-runtime.js`, `scripts/verify-pi-sdk-peer-runtime.js`, `scripts/update-pi-sdk.js`, and the Pi SDK-only tests (`piSdkClient.test.ts`, `piSdkIntegration.test.ts`, `piSdkPeerRuntime.test.ts`, `workspaceMutationGuard.test.ts`).~~
+- ~~Remove `@earendil-works/pi-coding-agent` from the root `package.json` `devDependencies`, remove `compile:sdk`, `verify:pi-sdk`, and `update:pi-sdk` from root `package.json` scripts, and update `scripts/verify-sandbox-sdk-version.js` (and its test) to validate version alignment between `sandbox-server` and `shared` instead of the root lockfile.~~
+- ~~Remove `tauren.rejectEditWriteOutsideWorkspace` from `package.json`, `src/settings/`, `src/workspace/cwdSafety.ts`, and `src/taurenChatViewProvider.ts`.~~
+- ~~Remove `resources/pi-sdk-runtime/` exclusions from `src/diff/sessionDiffTracker.ts` and `.vscodeignore`.~~
+- ~~Remove `listPiSessions` and the backend switch in `src/sessions/agentSessionList.ts`, routing session discovery directly to `listSbxSessions`.~~
+- ~~**Test gate:** `npm run compile`, `npm run test:shared`, `npm run test:sandbox-server`, and `npm test` pass, and `out/` contains no references to `pi-sdk-runtime`.~~
 
-### 3. Remove backend selection, host login UI, and Pi SDK changelog
+### ~~3. Remove backend selection, host login UI, and Pi SDK changelog~~
 
-Collapse the remaining multi-backend plumbing so Tauren always runs through `SbxClient`, remove login UI, and simplify `/changelog`.
+~~Collapse the remaining multi-backend plumbing so Tauren always runs through `SbxClient`, remove login UI, and simplify `/changelog`.~~
 
-- Remove `tauren.backend` and `TaurenBackend` from `package.json`, `src/settings/settingsRegistry.ts`, `src/settings/taurenSettings.ts`, `src/taurenChatViewProvider.ts`, `src/taurenChatController.ts`, `src/sessions/taurenSessionManager.ts`, `src/origin/sessionOriginTracer.ts`, `src/shared/agentRuntimeLabels.ts`, and `src/webview/`.
-- Remove the `login` section from `src/settings/settingsRegistry.ts`, `src/webview/settings/settingsPane.ts`, `src/webviewProtocol/types.ts`, and `src/taurenChatController.ts`, along with `src/sbx/credentials.ts` and login-only methods on `AgentClient` and `SbxClient` if no callers remain.
-- Update `src/controller/changelogReader.ts` to read and format only Tauren's `CHANGELOG.md`.
-- **Test gate:** `npm run compile` and `npm test` pass; Settings Face tests confirm the `login` section is gone and `/changelog` renders Tauren's changelog cleanly.
+- ~~Remove `tauren.backend` and `TaurenBackend` from `package.json`, `src/settings/settingsRegistry.ts`, `src/settings/taurenSettings.ts`, `src/taurenChatViewProvider.ts`, `src/taurenChatController.ts`, `src/sessions/taurenSessionManager.ts`, `src/origin/sessionOriginTracer.ts`, `src/shared/agentRuntimeLabels.ts`, and `src/webview/`.~~
+- ~~Remove the `login` section from `src/settings/settingsRegistry.ts`, `src/webview/settings/settingsPane.ts`, `src/webviewProtocol/types.ts`, and `src/taurenChatController.ts`, along with `src/sbx/credentials.ts` and login-only methods on `AgentClient` and `SbxClient` if no callers remain.~~
+- ~~Update `src/controller/changelogReader.ts` to read and format only Tauren's `CHANGELOG.md`.~~
+- ~~**Test gate:** `npm run compile` and `npm test` pass; Settings Face tests confirm the `login` section is gone and `/changelog` renders Tauren's changelog cleanly.~~
 
 ### 4. Hardcode `pi-sbx command` and migrate settings to `tauren.piSbx.*`
 

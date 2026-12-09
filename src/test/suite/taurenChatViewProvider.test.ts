@@ -23,6 +23,7 @@ import type {
 type ProviderWithDeleteSession = {
   deleteSession(sessionPath: string, displayName: string): Promise<SessionDeletionResult>;
   deleteSessions(targets: readonly BatchSessionDeletionTarget[]): Promise<BatchSessionDeletionResult>;
+  validateSbxSessionDeletionTargets(targets: readonly BatchSessionDeletionTarget[]): Promise<void>;
   supportsTrash(): boolean;
   confirmWarningModal(message: string, detail: string, actionLabel: string): Thenable<string | undefined>;
   deleteWorkspaceFile(uri: vscode.Uri, options?: { recursive?: boolean; useTrash?: boolean }): Thenable<void>;
@@ -53,7 +54,7 @@ suite('TaurenChatViewProvider', () => {
       const provider = new TaurenChatViewProvider(
         vscode.Uri.file('/extension'),
         () => new FakePiClient({ state: {} }),
-        new FakeMemento({ 'tauren.currentSessionFile': sessionFile }),
+        new FakeMemento({ 'tauren.sbx.currentSessionFile': sessionFile }),
         undefined,
         () => '/workspace'
       );
@@ -134,7 +135,7 @@ suite('TaurenChatViewProvider', () => {
     try {
       await fs.writeFile(sessionFile, JSON.stringify({ type: 'session', cwd: '/' }) + '\n', 'utf8');
       const workspaceState = new FakeMemento({
-        'tauren.currentSessionFile': sessionFile
+        'tauren.sbx.currentSessionFile': sessionFile
       });
       const clientOptions: unknown[] = [];
       const client = new FakePiClient({
@@ -161,7 +162,7 @@ suite('TaurenChatViewProvider', () => {
       await flushPromises();
 
       assert.deepStrictEqual(clientOptions.map(withoutExtensionUi), [{ cwd: '/workspace' }]);
-      assert.strictEqual(workspaceState.get<unknown>('tauren.currentSessionFile'), '/sessions/new.jsonl');
+      assert.strictEqual(workspaceState.get<unknown>('tauren.sbx.currentSessionFile'), '/sessions/new.jsonl');
       provider.dispose();
     } finally {
       await fs.rm(tempDir, { recursive: true, force: true });
@@ -202,7 +203,7 @@ suite('TaurenChatViewProvider', () => {
     try {
       await fs.writeFile(sessionFile, JSON.stringify({ type: 'session', cwd: '/workspace' }) + '\n', 'utf8');
       const workspaceState = new FakeMemento({
-        'tauren.currentSessionFile': sessionFile
+        'tauren.sbx.currentSessionFile': sessionFile
       });
       const clientOptions: unknown[] = [];
       const client = new FakePiClient({
@@ -234,7 +235,7 @@ suite('TaurenChatViewProvider', () => {
       assert.deepStrictEqual(lastPostedState(view).messages, [
         { role: 'user', text: 'Restored prompt' }
       ]);
-      assert.strictEqual(workspaceState.get<unknown>('tauren.currentSessionFile'), '/sessions/updated.jsonl');
+      assert.strictEqual(workspaceState.get<unknown>('tauren.sbx.currentSessionFile'), '/sessions/updated.jsonl');
       provider.dispose();
     } finally {
       await fs.rm(tempDir, { recursive: true, force: true });
@@ -243,7 +244,7 @@ suite('TaurenChatViewProvider', () => {
 
   test('ignores missing persisted session file and starts fresh', async () => {
     const workspaceState = new FakeMemento({
-      'tauren.currentSessionFile': path.join(os.tmpdir(), 'tauren-missing-session', 'missing.jsonl')
+      'tauren.sbx.currentSessionFile': path.join(os.tmpdir(), 'tauren-missing-session', 'missing.jsonl')
     });
     const clientOptions: unknown[] = [];
     const client = new FakePiClient({
@@ -272,7 +273,7 @@ suite('TaurenChatViewProvider', () => {
     assert.deepStrictEqual(clientOptions.map(withoutExtensionUi), [
       { cwd: '/workspace' }
     ]);
-    assert.strictEqual(workspaceState.get<unknown>('tauren.currentSessionFile'), '/sessions/new.jsonl');
+    assert.strictEqual(workspaceState.get<unknown>('tauren.sbx.currentSessionFile'), '/sessions/new.jsonl');
     provider.dispose();
   });
 
@@ -590,6 +591,7 @@ suite('TaurenChatViewProvider', () => {
     try {
       // This test stubs deleteWorkspaceFile on the provider instance because VS Code freezes
       // vscode.workspace.fs and headless environments may not have a desktop Trash service.
+      providerWithDelete.validateSbxSessionDeletionTargets = async () => {};
       providerWithDelete.deleteWorkspaceFile = async (uri, options) => {
         deleteCalls.push({ uri, options });
       };
@@ -619,6 +621,7 @@ suite('TaurenChatViewProvider', () => {
     const providerWithDelete = provider as unknown as ProviderWithDeleteSession;
 
     try {
+      providerWithDelete.validateSbxSessionDeletionTargets = async () => {};
       providerWithDelete.supportsTrash = () => false;
       providerWithDelete.confirmWarningModal = async (message, detail, actionLabel) => {
         prompts.push({ message, detail, actionLabel });
@@ -657,6 +660,7 @@ suite('TaurenChatViewProvider', () => {
     const providerWithDelete = provider as unknown as ProviderWithDeleteSession;
 
     try {
+      providerWithDelete.validateSbxSessionDeletionTargets = async () => {};
       providerWithDelete.supportsTrash = () => false;
       providerWithDelete.confirmWarningModal = async () => {
         throw new Error('Unexpected confirmation modal');
@@ -690,6 +694,7 @@ suite('TaurenChatViewProvider', () => {
     const providerWithDelete = provider as unknown as ProviderWithDeleteSession;
 
     try {
+      providerWithDelete.validateSbxSessionDeletionTargets = async () => {};
       providerWithDelete.supportsTrash = () => true;
       providerWithDelete.confirmWarningModal = async (message, detail, actionLabel) => {
         prompts.push({ message, detail, actionLabel });
@@ -733,6 +738,7 @@ suite('TaurenChatViewProvider', () => {
     const providerWithDelete = provider as unknown as ProviderWithDeleteSession;
 
     try {
+      providerWithDelete.validateSbxSessionDeletionTargets = async () => {};
       providerWithDelete.supportsTrash = () => true;
       providerWithDelete.confirmWarningModal = async () => undefined;
       providerWithDelete.deleteWorkspaceFile = async (uri, options) => {
@@ -764,6 +770,7 @@ suite('TaurenChatViewProvider', () => {
     const providerWithDelete = provider as unknown as ProviderWithDeleteSession;
 
     try {
+      providerWithDelete.validateSbxSessionDeletionTargets = async () => {};
       providerWithDelete.supportsTrash = () => true;
       providerWithDelete.confirmWarningModal = async () => {
         throw new Error('Unexpected permanent deletion modal');
@@ -796,6 +803,7 @@ suite('TaurenChatViewProvider', () => {
     const providerWithDelete = provider as unknown as ProviderWithDeleteSession;
 
     try {
+      providerWithDelete.validateSbxSessionDeletionTargets = async () => {};
       providerWithDelete.supportsTrash = () => true;
       providerWithDelete.confirmWarningModal = async (message, detail, actionLabel) => {
         prompts.push({ message, detail, actionLabel });
@@ -842,6 +850,7 @@ suite('TaurenChatViewProvider', () => {
     const providerWithDelete = provider as unknown as ProviderWithDeleteSession;
 
     try {
+      providerWithDelete.validateSbxSessionDeletionTargets = async () => {};
       providerWithDelete.supportsTrash = () => true;
       providerWithDelete.confirmWarningModal = async (message, detail, actionLabel) => {
         prompts.push({ message, detail, actionLabel });

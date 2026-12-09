@@ -383,7 +383,7 @@ export class ComposerController {
     const isLoadingInitialModel = !state.modelLabel && (state.metadataRefreshing || state.sessionLoading);
     const label = isLoadingInitialModel ? 'Loading model…' : (state.modelLabel || 'Select model');
     const modelTooltip = isLoadingInitialModel
-      ? (state.settings.values['tauren.backend'] === 'sbx' ? 'Connecting to sandbox…' : 'Loading model…')
+      ? 'Connecting to sandbox…'
       : state.metadataRefreshing
       ? label + ' (refreshing...)'
       : state.modelOptions.length === 0 && !state.busy

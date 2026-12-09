@@ -2,13 +2,10 @@ import type { PiSettingId, SettingValue } from '../settings/settingsRegistry';
 import type { ComposerCompletionApplication, ComposerCompletionApplied, ComposerCompletionCapabilities, ComposerCompletionRequest, ComposerCompletionResult } from '@tauren/shared/completion/types';
 import type { WebviewTreeItem } from '../webviewProtocol/types';
 import type {
-  PiAuthActionResult,
-  PiAuthProvidersResult,
   PiAvailableCommands,
   PiAvailableModels,
   PiClientOptions,
   PiCloneResult,
-  PiOAuthLoginCallbacks,
   PiCompactResult,
   PiEvent,
   PiExportHtmlResult,
@@ -47,12 +44,6 @@ export type PiClient = {
   getComposerCompletionCapabilities?(): Promise<ComposerCompletionCapabilities>;
   applyComposerCompletion?(application: ComposerCompletionApplication): Promise<ComposerCompletionApplied | undefined>;
   getStartupResources?(): Promise<PiStartupResources>;
-  getAuthProviders?(): Promise<PiAuthProvidersResult>;
-  /** Open setup guidance instead of collecting or changing credentials in Tauren. */
-  openCredentialDocumentation?(): Promise<void>;
-  loginWithApiKey?(providerId: string, apiKey: string): Promise<PiAuthActionResult>;
-  loginWithOAuth?(providerId: string, callbacks: PiOAuthLoginCallbacks): Promise<PiAuthActionResult>;
-  logoutAuthProvider?(providerId: string): Promise<PiAuthActionResult>;
   setModel(provider: string, modelId: string): Promise<PiModel>;
   setThinkingLevel(level: string): Promise<void>;
   updateRuntimeSetting?(settingId: PiSettingId, value: SettingValue): Promise<{ applied: 'live' | 'reload'; message?: string }>;

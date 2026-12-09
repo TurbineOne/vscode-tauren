@@ -38,8 +38,8 @@ suite('Slash commands', () => {
     assert.ok(menuNames.includes('tree'));
     assert.ok(menuNames.includes('import'));
     assert.ok(menuNames.includes('share'));
-    assert.ok(menuNames.includes('login'));
-    assert.ok(menuNames.includes('logout'));
+    assert.ok(!menuNames.includes('login'));
+    assert.ok(!menuNames.includes('logout'));
     assert.ok(menuNames.includes('hotkeys'));
 
     for (const command of localSlashMenuCommands) {
@@ -54,8 +54,8 @@ suite('Slash commands', () => {
     assert.strictEqual(isSupportedBuiltinSlashCommand('tree'), true);
     assert.strictEqual(isSupportedBuiltinSlashCommand('import'), true);
     assert.strictEqual(isSupportedBuiltinSlashCommand('share'), true);
-    assert.strictEqual(isSupportedBuiltinSlashCommand('login'), true);
-    assert.strictEqual(isSupportedBuiltinSlashCommand('logout'), true);
+    assert.strictEqual(isSupportedBuiltinSlashCommand('login'), false);
+    assert.strictEqual(isSupportedBuiltinSlashCommand('logout'), false);
     assert.strictEqual(isSupportedBuiltinSlashCommand('settings'), true);
     assert.strictEqual(isSupportedBuiltinSlashCommand('scoped-models'), true);
     assert.strictEqual(isSupportedBuiltinSlashCommand('hotkeys'), true);

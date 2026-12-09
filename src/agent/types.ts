@@ -48,7 +48,6 @@ export type AgentEvent = AgentRuntimeEvent | AgentQuestionRequestEvent | AgentTu
 
 export type {
   PiAgentMessage as AgentMessage,
-  PiAuthProvider as AgentAuthProvider,
   PiClientOptions as AgentClientOptions,
   PiCloneResult as AgentCloneResult,
   PiCommand as AgentCommand,

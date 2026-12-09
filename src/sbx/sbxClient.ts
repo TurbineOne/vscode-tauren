@@ -3,7 +3,7 @@ import path from 'node:path';
 import { homedir } from 'node:os';
 import { CancellationTokenSource, Notifications, Requests, ReviewRequests, type ChangeReviewDecision, type MessageConnection } from '@tauren/shared/sbx/protocol';
 import type { AgentClient } from '../agent/clientTypes';
-import type { PiClientOptions, PiEvent, PiImageContent, PiOAuthLoginCallbacks, PiPromptStreamingBehavior } from '../pi/types';
+import type { PiClientOptions, PiEvent, PiImageContent, PiPromptStreamingBehavior } from '../pi/types';
 import type { PiSettingId, SettingValue } from '../settings/settingsRegistry';
 import type { ComposerCompletionApplication, ComposerCompletionRequest } from '@tauren/shared/completion/types';
 import { SbxExtensionUiBridge } from '../extensionUi/sbxExtensionUi';
@@ -12,14 +12,8 @@ import { SandboxLifecycle, type SandboxLifecycleOptions, type SandboxSession } f
 import { bounded } from './process';
 import * as validate from './clientValidation';
 
-import { SBX_CREDENTIAL_DOCUMENTATION } from './credentials';
-export { SBX_CREDENTIAL_DOCUMENTATION } from './credentials';
 export interface SbxClientOptions extends PiClientOptions {
   lifecycle: SandboxLifecycleOptions;
-  /** Host displays SBX guidance instead of opening a Pi credential-entry flow.
-   * No secret, OAuth callback or token is passed to this callback or to the wire.
-   */
-  showCredentialDocumentation: (url: string) => PromiseLike<void> | void;
   requestTimeoutMs?: number;
 }
 
@@ -238,7 +232,6 @@ export class SbxClient implements AgentClient {
   getAvailableModels() { return this.request(Requests.getAvailableModels.method, null, validate.validateModels); }
   getCommands() { return this.request(Requests.getCommands.method, null, validate.validateCommands); }
   getStartupResources() { return this.request(Requests.getStartupResources.method, null, validate.validateStartupResources); }
-  getAuthProviders() { return this.request(Requests.getAuthProviders.method, null, validate.validateAuthProviders); }
   setModel(provider: string, modelId: string) { return this.request(Requests.setModel.method, { provider, modelId }, validate.validateModel); }
   setThinkingLevel(level: string) { return this.none(Requests.setThinkingLevel.method, { level }); }
   async updateRuntimeSetting(settingId: PiSettingId, value: SettingValue): Promise<{ applied: 'live' | 'reload'; message?: string }> {
@@ -289,17 +282,6 @@ export class SbxClient implements AgentClient {
   applyComposerCompletion(application: ComposerCompletionApplication) {
     return this.request(Requests.applyCompletion.method, application, validate.validateCompletionApplied);
   }
-  /** Never invoke wire auth methods or inspect/call OAuth callbacks. */
-  private async credentialGuidance(providerId: string) {
-    await this.openCredentialDocumentation();
-    return { providerId, message: 'Configure credentials on the SBX host; Tauren does not write sandbox credentials.' };
-  }
-  async openCredentialDocumentation(): Promise<void> {
-    await this.options.showCredentialDocumentation(SBX_CREDENTIAL_DOCUMENTATION);
-  }
-  loginWithApiKey(providerId: string, _apiKey: string) { return this.credentialGuidance(providerId); }
-  loginWithOAuth(providerId: string, _callbacks: PiOAuthLoginCallbacks) { return this.credentialGuidance(providerId); }
-  logoutAuthProvider(providerId: string) { return this.credentialGuidance(providerId); }
 
   private emitError(message: string): void { for (const listener of this.errors) { try { listener(message); } catch { /* Observers do not own transport lifetime. */ } } }
   private detachUi(): void {

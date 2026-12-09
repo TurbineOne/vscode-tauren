@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 const changelogTitlePattern = /^#\s+Changelog\s*\n+/i;
 
-export async function readCombinedChangelog(): Promise<string> {
+export async function readTaurenChangelog(): Promise<string> {
   const extensionRoot = path.resolve(__dirname, '..', '..');
   const taurenChangelog = await readChangelog('Tauren', [
     path.join(extensionRoot, 'CHANGELOG.md'),

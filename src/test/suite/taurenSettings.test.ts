@@ -7,7 +7,7 @@ import { createConfiguredAgentClient } from '../../taurenChatViewProvider';
 import { resolveSbxWorkspace } from '../../sbx/extensionClient';
 import { SbxClient } from '../../sbx/sbxClient';
 import { createCancellingExtensionUi } from '../../extensionUi/types';
-import { affectsAnyTaurenExtensionSetting, affectsAnyTaurenSetting, getBackendSetting, getSbxSettings, getTaurenSettingValues } from '../../settings/taurenSettings';
+import { affectsAnyTaurenExtensionSetting, affectsAnyTaurenSetting, getSbxSettings, getTaurenSettingValues } from '../../settings/taurenSettings';
 import { settingDefinitions } from '../../settings/settingsRegistry';
 
 suite('Tauren settings', () => {
@@ -18,21 +18,18 @@ suite('Tauren settings', () => {
       onExtensionLoadError: () => {},
       sbx: { extensionDirectory: root, workspace: root, onDiagnostic: () => {} }
     };
-    await withGlobalSettings({ backend: 'sbx' }, () => {
-      const first = createConfiguredAgentClient({}, dependencies);
-      const second = createConfiguredAgentClient({}, dependencies);
-      try {
-        assert.ok(first instanceof SbxClient);
-        assert.ok(second instanceof SbxClient);
-        assert.notStrictEqual(first, second);
-        assert.strictEqual(first.isRunning(), false);
-      } finally { first.dispose(); second.dispose(); }
-    });
+    const first = createConfiguredAgentClient({}, dependencies);
+    const second = createConfiguredAgentClient({}, dependencies);
+    try {
+      assert.ok(first instanceof SbxClient);
+      assert.ok(second instanceof SbxClient);
+      assert.notStrictEqual(first, second);
+      assert.strictEqual(first.isRunning(), false);
+    } finally { first.dispose(); second.dispose(); }
   });
 
   test('uses the SBX defaults without an explicit provider or name', async () => {
-    await withGlobalSettings({ backend: 'sbx', 'sbx.commandProvider': undefined, 'sbx.storageRoot': undefined, 'sbx.sandboxName': '' }, () => {
-      assert.strictEqual(getBackendSetting(), 'sbx');
+    await withGlobalSettings({ 'sbx.commandProvider': undefined, 'sbx.storageRoot': undefined, 'sbx.sandboxName': '' }, () => {
       const declaredDefault = vscode.workspace.getConfiguration('tauren').inspect('sbx.commandProvider')?.defaultValue;
       assert.ok(declaredDefault);
       assert.deepStrictEqual(getSbxSettings(), { provider: declaredDefault, storageRoot: '~/.tauren' });
@@ -77,7 +74,6 @@ suite('Tauren settings', () => {
       const diagnostics: string[] = [];
 
       await withGlobalSettings({
-        backend: 'sbx',
         'sbx.commandProvider': provider,
         'sbx.storageRoot': path.join(tempRoot, 'unused-tauren-store'),
         'sbx.sandboxName': ''
@@ -107,8 +103,7 @@ suite('Tauren settings', () => {
       ['sbx.sandboxName', ['test']]
     ] as const;
     for (const [key, value] of malformed) {
-      await withGlobalSettings({ backend: 'pi', [key]: value }, () => {
-        assert.strictEqual(getBackendSetting(), 'pi');
+      await withGlobalSettings({ [key]: value }, () => {
         assert.doesNotThrow(() => getTaurenSettingValues());
         assert.throws(() => getSbxSettings(), (error) => error instanceof Error && error.message.startsWith(`tauren.${key} `));
       });

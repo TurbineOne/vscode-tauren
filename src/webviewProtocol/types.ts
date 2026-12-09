@@ -72,8 +72,6 @@ export type WebviewSessionSearchState = {
   error?: string;
 };
 
-export type WebviewAuthAction = 'login' | 'logout' | 'refresh' | 'cancel';
-
 export type WebviewPerfEventName =
   | 'transcript.render'
   | 'sessionList.render'
@@ -103,37 +101,6 @@ export type WebviewPerfEvent = {
   atBottom?: boolean;
 };
 
-export type WebviewAuthType = 'oauth' | 'api_key';
-
-export type WebviewAuthProvider = {
-  id: string;
-  name: string;
-  authType: WebviewAuthType;
-  configured: boolean;
-  source?: string;
-  label?: string;
-  storedCredentialType?: WebviewAuthType;
-  canLogout: boolean;
-  usesCallbackServer?: boolean;
-};
-
-export type WebviewAuthProgress = {
-  providerId?: string;
-  message: string;
-  url?: string;
-  userCode?: string;
-  verificationUri?: string;
-};
-
-export type WebviewAuthState = {
-  providers: WebviewAuthProvider[];
-  refreshing?: boolean;
-  busyProviderId?: string;
-  busyAction?: Extract<WebviewAuthAction, 'login' | 'logout'>;
-  progress?: WebviewAuthProgress;
-  error?: string;
-};
-
 export type WebviewMessage =
   | { type: 'ready' }
   | { type: 'focusChanged'; focused: boolean }
@@ -150,10 +117,6 @@ export type WebviewMessage =
   | { type: 'voiceRefreshInputDevices' }
   | { type: 'voiceStartRecording' }
   | { type: 'voiceStopRecording' }
-  | { type: 'authLogin'; providerId: string; authType?: WebviewAuthType }
-  | { type: 'authLogout'; providerId: string }
-  | { type: 'authRefresh' }
-  | { type: 'authCancel' }
   | { type: 'refreshSessions' }
   | { type: 'searchSessions'; requestId: number; query: string; namedOnly: boolean }
   | { type: 'showCurrentChanges' }
@@ -354,7 +317,6 @@ export type WebviewStateMessageBase = Omit<ChatState, 'messages'> & {
   chatFace?: WebviewChatFace;
   settingsSection?: WebviewSettingsSection;
   settings?: WebviewSettingsState;
-  auth?: WebviewAuthState;
   voice?: VoiceState;
 };
 
@@ -422,7 +384,6 @@ export type CreateWebviewStateMessageOptions = {
     sessionLoading?: boolean;
   };
   settingsView?: WebviewSettingsViewState;
-  auth?: WebviewAuthState;
   voice?: VoiceState;
   perfEnabled?: boolean;
 };

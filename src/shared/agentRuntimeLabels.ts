@@ -1,7 +1,7 @@
-export function getAgentRuntimeLabel(_backend?: unknown): string {
+export function getAgentRuntimeLabel(): string {
   return 'Pi engine';
 }
 
-export function getAgentRuntimeWorkingText(backend: unknown, options: { ellipsis?: boolean } = {}): string {
-  return `${getAgentRuntimeLabel(backend)} is working${options.ellipsis ? '...' : ''}`;
+export function getAgentRuntimeWorkingText(options: { ellipsis?: boolean } = {}): string {
+  return `${getAgentRuntimeLabel()} is working${options.ellipsis ? '...' : ''}`;
 }

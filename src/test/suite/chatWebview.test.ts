@@ -230,11 +230,6 @@ suite('Chat webview helpers', () => {
     assert.deepStrictEqual(parseWebviewMessage({ type: 'setSettingsSection', section: 'runtime' }), { type: 'setSettingsSection', section: 'runtime' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'updateSetting', settingId: 'tauren.outputColors', value: false }), { type: 'updateSetting', settingId: 'tauren.outputColors', value: false });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'updateSetting', settingId: 'defaultThinkingLevel', value: 'high' }), { type: 'updateSetting', settingId: 'defaultThinkingLevel', value: 'high' });
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogin', providerId: 'anthropic' }), { type: 'authLogin', providerId: 'anthropic' });
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogin', providerId: 'anthropic', authType: 'oauth' }), { type: 'authLogin', providerId: 'anthropic', authType: 'oauth' });
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogout', providerId: 'anthropic' }), { type: 'authLogout', providerId: 'anthropic' });
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'authRefresh' }), { type: 'authRefresh' });
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'authCancel' }), { type: 'authCancel' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'refreshSessions' }), { type: 'refreshSessions' });
     assert.deepStrictEqual(
       parseWebviewMessage({ type: 'searchSessions', requestId: 1, query: 'session list', namedOnly: true }),
@@ -403,8 +398,9 @@ suite('Chat webview helpers', () => {
     assert.deepStrictEqual(parseWebviewMessage({}), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'focusChanged', focused: 'yes' }), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'setSettingsSection', section: 'bogus' }), { type: 'unknown' });
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogin', providerId: '' }), { type: 'unknown' });
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogout', providerId: 42 }), { type: 'unknown' });
+    assert.deepStrictEqual(parseWebviewMessage({ type: 'setSettingsSection', section: 'login' }), { type: 'unknown' });
+    assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogin', providerId: 'anthropic' }), { type: 'unknown' });
+    assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogout', providerId: 'anthropic' }), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'openExternal', url: 'file:///tmp/session.html' }), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'submit', text: 42 }), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'searchSessions', requestId: 0, query: 'x', namedOnly: false }), { type: 'unknown' });
