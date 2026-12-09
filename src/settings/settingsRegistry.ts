@@ -1,8 +1,7 @@
-export type TaurenBackend = 'pi' | 'kward' | 'sbx';
+export type TaurenBackend = 'pi' | 'sbx';
 
 export type TaurenSettingId =
   | 'tauren.backend'
-  | 'tauren.kward.path'
   | 'tauren.sbx.storageRoot'
   | 'tauren.sbx.sandboxName'
   | 'tauren.outputColors'
@@ -101,7 +100,6 @@ const transportOptions = [
 
 const backendOptions = [
   { value: 'pi', label: 'Pi' },
-  { value: 'kward', label: 'Kward' },
   { value: 'sbx', label: 'Docker Sandboxes' }
 ] as const satisfies readonly SettingOption[];
 
@@ -245,18 +243,6 @@ export const settingDefinitions = [
     control: 'select',
     options: backendOptions,
     defaultValue: 'pi',
-    helper: 'Kward is experimental and uses a local RPC process.',
-    liveBehavior: 'reload'
-  },
-  {
-    id: 'tauren.kward.path',
-    owner: 'tauren',
-    section: 'runtime',
-    label: 'Kward path',
-    description: 'Optional path to a Kward executable used when Backend is Kward.',
-    control: 'text',
-    defaultValue: '',
-    helper: 'Leave empty to launch the global kward rpc command.',
     liveBehavior: 'reload'
   },
   {

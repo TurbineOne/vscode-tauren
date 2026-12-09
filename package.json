@@ -140,71 +140,6 @@
         "icon": "$(gear)"
       },
       {
-        "command": "tauren.memory.status",
-        "title": "Memory: Show Status",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.enable",
-        "title": "Memory: Enable",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.disable",
-        "title": "Memory: Disable",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.toggleAutoSummary",
-        "title": "Memory: Toggle Auto Summary",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.list",
-        "title": "Memory: List",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.add",
-        "title": "Memory: Add Soft Memory",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.addCore",
-        "title": "Memory: Add Core Memory",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.forget",
-        "title": "Memory: Forget",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.promote",
-        "title": "Memory: Promote",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.relax",
-        "title": "Memory: Relax",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.inspect",
-        "title": "Memory: Inspect",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.why",
-        "title": "Memory: Explain Retrieval",
-        "category": "Tauren"
-      },
-      {
-        "command": "tauren.memory.summarize",
-        "title": "Memory: Summarize Session",
-        "category": "Tauren"
-      },
-      {
         "command": "tauren.toggleHelp",
         "title": "Toggle Help",
         "category": "Tauren",
@@ -320,58 +255,6 @@
         }
       ],
       "commandPalette": [
-        {
-          "command": "tauren.memory.status",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.enable",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.disable",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.toggleAutoSummary",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.list",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.add",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.addCore",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.forget",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.promote",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.relax",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.inspect",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.why",
-          "when": "tauren.backend == kward"
-        },
-        {
-          "command": "tauren.memory.summarize",
-          "when": "tauren.backend == kward"
-        },
         {
           "command": "tauren.showSessionTree"
         },
@@ -524,20 +407,13 @@
           "default": "pi",
           "enum": [
             "pi",
-            "kward",
             "sbx"
           ],
           "enumDescriptions": [
             "Use the bundled Pi SDK backend.",
-            "Use an experimental local Kward JSON-RPC backend.",
             "Run Pi in Docker Sandboxes."
           ],
-          "description": "Agent backend Tauren should use for sidebar chat. Kward is experimental."
-        },
-        "tauren.kward.path": {
-          "type": "string",
-          "default": "",
-          "description": "Optional path to a Kward executable. Leave empty to launch the global `kward rpc` command when the Kward backend is selected."
+          "description": "Agent backend Tauren should use for sidebar chat."
         },
         "tauren.sbx.commandProvider": {
           "type": "object",

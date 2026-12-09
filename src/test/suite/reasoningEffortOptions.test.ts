@@ -8,7 +8,7 @@ suite('reasoningEffortOptions', () => {
     assert.deepStrictEqual(values('Codex', 'gpt-6.1-sol'), ['low', 'medium', 'high', 'xhigh', 'max']);
   });
 
-  test('uses model-specific ranges for other Kward providers', () => {
+  test('uses model-specific ranges for other providers', () => {
     assert.deepStrictEqual(values('Anthropic', 'claude-opus-4-5'), ['low', 'medium', 'high']);
     assert.deepStrictEqual(values('OpenRouter', 'openai/gpt-5.6'), ['none', 'low', 'medium', 'high', 'xhigh', 'max']);
   });

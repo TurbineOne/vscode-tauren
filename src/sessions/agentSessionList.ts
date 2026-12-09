@@ -1,10 +1,8 @@
-import { getKwardPathSetting } from '../settings/taurenSettings';
 import type { WebviewSessionItem } from '../webviewProtocol/types';
-import { listKwardSessions } from '../kward/sessionList';
 import { listPiSessions, listSbxSessions, type SbxSessionScope } from './piSessionList';
 import type { SessionListLoadMetrics } from './types';
 
-export type AgentSessionBackend = 'pi' | 'kward' | 'sbx';
+export type AgentSessionBackend = 'pi' | 'sbx';
 
 export type ListAgentSessionsOptions = SbxSessionScope & {
   backend: AgentSessionBackend;
@@ -17,18 +15,6 @@ export type ListAgentSessionsOptions = SbxSessionScope & {
 };
 
 export function listAgentSessions(options: ListAgentSessionsOptions): Promise<WebviewSessionItem[]> {
-  if (options.backend === 'kward') {
-    return listKwardSessions({
-      cwd: options.cwd,
-      currentSessionFile: options.currentSessionFile,
-      kwardPath: getKwardPathSetting(),
-      progress: {
-        onProgress: options.onProgress,
-        previousSessions: options.previousSessions
-      }
-    });
-  }
-
   if (options.backend === 'sbx') {
     return listSbxSessions(options);
   }

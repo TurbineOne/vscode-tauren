@@ -14,12 +14,7 @@ const taurenExtensionSettingIds = taurenSettingIds.filter((id) => id.startsWith(
 
 export function getBackendSetting(): TaurenBackend {
   const value = vscode.workspace.getConfiguration('tauren').get<string>('backend', 'pi');
-  return value === 'kward' || value === 'sbx' ? value : 'pi';
-}
-
-export function getKwardPathSetting(): string | undefined {
-  const value = vscode.workspace.getConfiguration('tauren').get<string>('kward.path', '').trim();
-  return value || undefined;
+  return value === 'sbx' ? value : 'pi';
 }
 
 export interface SbxSettings {
@@ -240,7 +235,6 @@ export function getTaurenSettingValues(globalState?: vscode.Memento): Partial<Re
   const sandboxName = configuration.get<unknown>(sbxSandboxNameKey, '');
   return {
     'tauren.backend': getBackendSetting(),
-    'tauren.kward.path': getKwardPathSetting() ?? '',
     'tauren.sbx.storageRoot': typeof storageRoot === 'string' ? storageRoot : defaultSbxStorageRoot,
     'tauren.sbx.sandboxName': typeof sandboxName === 'string' ? sandboxName : '',
     'tauren.outputColors': getOutputColorsSetting(),

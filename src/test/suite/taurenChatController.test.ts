@@ -62,9 +62,7 @@ suite('TaurenChatController', () => {
   });
 
   test('does not advertise composer completions for a client without completion support', async () => {
-    const harness = createControllerHarness([new FakePiClient()], {
-      getTaurenSettingValues: () => ({ 'tauren.backend': 'kward' })
-    });
+    const harness = createControllerHarness([new FakePiClient()]);
 
     assert.deepStrictEqual(await harness.controller.getComposerCompletionCapabilities(), {
       triggerCharacters: [],
@@ -1852,53 +1850,6 @@ suite('TaurenChatController', () => {
     harness.controller.dispose();
   });
 
-  test('memory slash command writes status to the transcript', async () => {
-    const client = new FakePiClient({ memoryStatus: { enabled: true, autoSummary: false } });
-    const harness = createControllerHarness([client], { getTaurenSettingValues: () => ({ 'tauren.backend': 'kward' }) });
-
-    await harness.controller.handleWebviewMessage({ type: 'submit', text: '/memory status' });
-
-    assert.deepStrictEqual(client.prompts, []);
-    assert.deepStrictEqual(lastState(harness).messages, [
-      { role: 'system', text: 'Kward memory enabled; auto-summary disabled.' }
-    ]);
-    harness.controller.dispose();
-  });
-
-  test('memory slash command writes list output to the transcript', async () => {
-    const client = new FakePiClient({
-      memoryList: {
-        globalCore: [{ id: 'core_001', text: 'Prefer small patches.', scope: 'global' }],
-        workspaceCore: [],
-        workspaceSoft: [{ id: 'soft_001', text: 'This workspace uses Minitest.', scope: 'workspace' }]
-      }
-    });
-    const harness = createControllerHarness([client], { getTaurenSettingValues: () => ({ 'tauren.backend': 'kward' }) });
-
-    await harness.controller.handleWebviewMessage({ type: 'submit', text: '/memory list' });
-
-    assert.deepStrictEqual(client.prompts, []);
-    assert.deepStrictEqual(lastState(harness).messages, [
-      {
-        role: 'system',
-        text: 'Global Core Memories:\n- core_001 [global] Prefer small patches.\n\nWorkspace Core Memories:\n- none\n\nWorkspace Soft Memories:\n- soft_001 [workspace] This workspace uses Minitest.'
-      }
-    ]);
-    harness.controller.dispose();
-  });
-
-  test('memory slash command errors are written to the transcript', async () => {
-    const client = new FakePiClient({ memoryError: new Error('memory unavailable') });
-    const harness = createControllerHarness([client], { getTaurenSettingValues: () => ({ 'tauren.backend': 'kward' }) });
-
-    await harness.controller.handleWebviewMessage({ type: 'submit', text: '/memory status' });
-
-    assert.deepStrictEqual(lastState(harness).messages, [
-      { role: 'system', text: 'memory unavailable', error: true }
-    ]);
-    harness.controller.dispose();
-  });
-
   test('supported built-in slash commands route to Pi commands', async () => {
     const client = new FakePiClient();
     const harness = createControllerHarness([client]);
@@ -2266,55 +2217,6 @@ suite('TaurenChatController', () => {
     assert.deepStrictEqual(lastState(harness).sessions, initialSessions);
 
     await flushPromises();
-    assert.deepStrictEqual(lastState(harness).sessions, refreshedSessions);
-    harness.controller.dispose();
-  });
-
-  test('Kward agent end refreshes cached session list metadata', async () => {
-    const staleSessions: WebviewSessionItem[] = [{
-      path: '/sessions/current.jsonl',
-      id: 'current',
-      cwd: '/workspace',
-      created: '2026-01-01T00:00:00.000Z',
-      modified: '2026-01-01T00:01:00.000Z',
-      messageCount: 0,
-      firstMessage: 'Current question',
-      depth: 0,
-      isLast: true,
-      ancestorContinues: [],
-      current: true
-    }];
-    const refreshedSessions: WebviewSessionItem[] = [{
-      ...staleSessions[0],
-      modified: '2026-01-01T00:02:00.000Z',
-      messageCount: 2
-    }];
-    const client = new FakePiClient();
-    let listCalls = 0;
-    let agentEnded = false;
-    const harness = createControllerHarness([client], {
-      getTaurenSettingValues: () => ({ 'tauren.backend': 'kward' }),
-      listSessions: async () => {
-        listCalls += 1;
-        return agentEnded ? refreshedSessions : staleSessions;
-      }
-    });
-
-    await harness.controller.handleWebviewMessage({ type: 'ready' });
-    await flushPromises();
-
-    harness.controller.toggleSessionList();
-    await flushPromises();
-    assert.deepStrictEqual(lastState(harness).sessions, staleSessions);
-
-    client.emit({ type: 'agent_start' });
-    agentEnded = true;
-    client.emit({ type: 'agent_end' });
-    await flushPromises();
-    await flushPromises();
-    await flushPromises();
-
-    assert.strictEqual(listCalls, 3);
     assert.deepStrictEqual(lastState(harness).sessions, refreshedSessions);
     harness.controller.dispose();
   });
@@ -3172,25 +3074,6 @@ suite('TaurenChatController', () => {
     harness.controller.dispose();
   });
 
-  test('busy slash command notice uses Kward backend label', async () => {
-    const deferred = createDeferred<void>();
-    const client = new FakePiClient({ promptResult: deferred.promise });
-    const harness = createControllerHarness([client], {
-      getTaurenSettingValues: () => ({ 'tauren.backend': 'kward' })
-    });
-
-    const submit = harness.controller.handleWebviewMessage({ type: 'submit', text: 'hello' });
-    harness.controller.startNewSession();
-    deferred.reject(new Error('late failure'));
-    await submit;
-
-    assert.strictEqual(
-      lastState(harness).messages[1]?.activities?.[0]?.summary,
-      'Sidebar commands are not available while Kward is working.'
-    );
-    harness.controller.dispose();
-  });
-
   test('agent start and end events update busy state', async () => {
     const client = new FakePiClient();
     const harness = createControllerHarness([client]);
@@ -3598,175 +3481,6 @@ suite('TaurenChatController', () => {
     assert.match(lastState(harness).messages[0]?.text ?? '', /Failed to expand prompt command: template missing/);
     assert.strictEqual(lastState(harness).messages[0]?.error, true);
     assert.match(harness.notifications[0]?.message ?? '', /Failed to expand prompt command: template missing/);
-    harness.controller.dispose();
-  });
-
-  test('Kward question notification opens dialog after expanded prompt triggers ask_user_question', async () => {
-    const client = new FakePiClient({
-      commands: [{ name: 'plan', description: 'Plan work', source: 'prompt' }],
-      promptExpansions: { 'plan\u0000fix bug': 'Expanded prompt that asks a question' }
-    });
-    const harness = createControllerHarness([client]);
-
-    await harness.controller.handleWebviewMessage({ type: 'refreshSlashCommands' });
-    await harness.controller.handleWebviewMessage({ type: 'submit', text: '/plan fix bug' });
-    client.emit({
-      type: 'question_request',
-      request: {
-        sessionId: 'session-1',
-        questionRequestId: 'question-1',
-        questions: [{
-          question: 'Which fix?',
-          header: 'Plan',
-          options: [
-            { label: 'A', description: 'Fix A' },
-            { label: 'B', description: 'Fix B' }
-          ]
-        }]
-      }
-    });
-
-    assert.deepStrictEqual(client.prompts, ['Expanded prompt that asks a question']);
-    assert.deepStrictEqual(lastState(harness).kwardQuestion, {
-      sessionId: 'session-1',
-      questionRequestId: 'question-1',
-      questions: [{
-        question: 'Which fix?',
-        header: 'Plan',
-        options: [
-          { label: 'A', description: 'Fix A' },
-          { label: 'B', description: 'Fix B' }
-        ]
-      }]
-    });
-    harness.controller.dispose();
-  });
-
-  test('Kward question answer reaches client and clears pending question after success', async () => {
-    const client = new FakePiClient();
-    const harness = createControllerHarness([client]);
-
-    await harness.controller.handleWebviewMessage({ type: 'ready' });
-    client.emit({
-      type: 'question_request',
-      request: {
-        sessionId: 'session-1',
-        questionRequestId: 'question-1',
-        questions: [{
-          question: 'Which fix?',
-          header: 'Plan',
-          options: [
-            { label: 'A', description: 'Fix A' },
-            { label: 'B', description: 'Fix B' }
-          ]
-        }]
-      }
-    });
-
-    await harness.controller.handleWebviewMessage({
-      type: 'kwardQuestionAnswer',
-      sessionId: 'session-1',
-      questionRequestId: 'question-1',
-      answers: [{ question: 'Which fix?', answer: 'B' }]
-    });
-
-    assert.deepStrictEqual(client.questionAnswers, [{
-      sessionId: 'session-1',
-      questionRequestId: 'question-1',
-      answers: [{ question: 'Which fix?', answer: 'B' }]
-    }]);
-    assert.strictEqual(lastState(harness).kwardQuestion, undefined);
-    harness.controller.dispose();
-  });
-
-  test('Kward review send reaches model through controller bridge', async () => {
-    const client = new FakePiClient();
-    const harness = createControllerHarness([client]);
-
-    await harness.controller.handleWebviewMessage({ type: 'ready' });
-    client.emit({
-      type: 'question_request',
-      request: {
-        sessionId: 'session-1',
-        questionRequestId: 'question-1',
-        questions: [
-          {
-            question: 'First?',
-            header: 'One',
-            options: [
-              { label: 'A1', description: 'Fix A' },
-              { label: 'B1', description: 'Fix B' }
-            ]
-          },
-          {
-            question: 'Second?',
-            header: 'Two',
-            options: [
-              { label: 'A2', description: 'Fix A' },
-              { label: 'B2', description: 'Fix B' }
-            ]
-          }
-        ]
-      }
-    });
-
-    await harness.controller.handleWebviewMessage({
-      type: 'kwardQuestionAnswer',
-      sessionId: 'session-1',
-      questionRequestId: 'question-1',
-      answers: [
-        { question: 'First?', answer: 'B1' },
-        { question: 'Second?', answer: 'Typed second answer' }
-      ]
-    });
-
-    assert.deepStrictEqual(client.questionAnswers, [{
-      sessionId: 'session-1',
-      questionRequestId: 'question-1',
-      answers: [
-        { question: 'First?', answer: 'B1' },
-        { question: 'Second?', answer: 'Typed second answer' }
-      ]
-    }]);
-    assert.strictEqual(lastState(harness).kwardQuestion, undefined);
-    harness.controller.dispose();
-  });
-
-  test('Kward question remains pending when answer bridge fails', async () => {
-    const client = new FakePiClient({ answerQuestionError: new Error('bridge failed') });
-    const harness = createControllerHarness([client]);
-
-    await harness.controller.handleWebviewMessage({ type: 'ready' });
-    client.emit({
-      type: 'question_request',
-      request: {
-        sessionId: 'session-1',
-        questionRequestId: 'question-1',
-        questions: [{
-          question: 'Which fix?',
-          header: 'Plan',
-          options: [
-            { label: 'A', description: 'Fix A' },
-            { label: 'B', description: 'Fix B' }
-          ]
-        }]
-      }
-    });
-
-    await harness.controller.handleWebviewMessage({
-      type: 'kwardQuestionAnswer',
-      sessionId: 'session-1',
-      questionRequestId: 'question-1',
-      answers: [{ question: 'Which fix?', answer: 'B' }]
-    });
-
-    assert.deepStrictEqual(client.questionAnswers, [{
-      sessionId: 'session-1',
-      questionRequestId: 'question-1',
-      answers: [{ question: 'Which fix?', answer: 'B' }]
-    }]);
-    assert.strictEqual(lastState(harness).kwardQuestion?.questionRequestId, 'question-1');
-    assert.match(lastState(harness).messages.at(-1)?.text ?? '', /bridge failed/);
     harness.controller.dispose();
   });
 

@@ -1,7 +1,6 @@
 import type { ChatSession } from '../chat/chatSession';
 import type { AgentClient } from '../agent/clientTypes';
 import type { AgentSessionState, AgentSessionStats } from '../agent/types';
-import { isStaleKwardSessionRequestError } from '../controller/errors';
 import { formatAgentMessages } from '../controller/transcriptFormatting';
 import type { AgentRuntimeEventHandler } from '../controller/piEventHandler';
 import { getSessionFile } from './sessionFormatting';
@@ -61,14 +60,11 @@ export class SessionHistoryController {
     try {
       [messagesResult, stateResult] = await Promise.all([
         client.getMessages(),
-        client.getState().catch((error) => isStaleKwardSessionRequestError(error) ? undefined : Promise.reject(error))
+        client.getState()
       ]);
     } catch (error) {
       this.loading = false;
       this.options.postState();
-      if (isStaleKwardSessionRequestError(error)) {
-        return;
-      }
       throw error;
     }
 
@@ -105,10 +101,6 @@ export class SessionHistoryController {
     try {
       result = await client.getMessages();
     } catch (error) {
-      if (isStaleKwardSessionRequestError(error)) {
-        return;
-      }
-
       if (isCurrent()) {
         this.loading = false;
         this.options.postState();

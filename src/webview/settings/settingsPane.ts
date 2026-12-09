@@ -356,10 +356,6 @@ export class SettingsPaneController {
       for (const definition of getVisibleSettingsForSection(section.id, state)) {
         cards.append(this.createSettingCard(definition, state));
       }
-
-      if (cards.childElementCount === 0 && state.settings.values['tauren.backend'] === 'kward') {
-        cards.append(createKwardUnsupportedSettingsEmptyState());
-      }
     }
 
     panel.append(cards);
@@ -955,26 +951,8 @@ function getSettingValue(definition: SettingDefinition, state: WebviewState): Se
   return state.settings.values[definition.id] ?? definition.defaultValue;
 }
 
-function createKwardUnsupportedSettingsEmptyState(): HTMLElement {
-  const empty = document.createElement('div');
-  empty.className = 'settings-surface__card settings-surface__card--subtle';
-  empty.append(
-    createTextElement('h4', 'settings-surface__card-title', 'No Kward-supported settings in this section yet'),
-    createTextElement('p', 'settings-surface__card-body', 'Kward reports supported runtime settings through RPC capabilities. Unsupported Pi settings are hidden.')
-  );
-  return empty;
-}
-
-export function getVisibleSettingsForSection(sectionId: SettingsSection, state: WebviewState): SettingDefinition[] {
-  return getSettingsForSection(sectionId).filter((definition) => isSettingVisible(definition, state));
-}
-
-function isSettingVisible(definition: SettingDefinition, state: WebviewState): boolean {
-  if (state.settings.values['tauren.backend'] !== 'kward' || definition.owner !== 'pi') {
-    return true;
-  }
-
-  return definition.id in state.settings.values;
+export function getVisibleSettingsForSection(sectionId: SettingsSection, _state: WebviewState): SettingDefinition[] {
+  return getSettingsForSection(sectionId);
 }
 
 function getSettingOptions(definition: SettingDefinition, state: WebviewState): SettingOption[] {

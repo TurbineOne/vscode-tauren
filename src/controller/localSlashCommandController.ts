@@ -16,8 +16,6 @@ import {
 } from '../sessions/sessionFormatting';
 import { cloneSession, compactSession, exportSessionHtml, forkSession } from '../sessions/sessionClientActions';
 import { formatTaurenHotkeys } from '../hotkeys/hotkeys';
-import { parseKwardMemorySlashArgs, runKwardMemoryAction } from '../kward/memoryActions';
-import { formatKwardMcpInventory, formatKwardToolInventory, hasKwardToolInventory } from '../kward/toolInventoryFormatting';
 import { formatShareTranscriptMessage, shareSessionWithGh } from './shareSession';
 
 export type LocalSlashCommand = { name: string; args: string };
@@ -79,15 +77,6 @@ export class LocalSlashCommandController {
         case 'scoped-models':
           this.options.showSettings('scopedModels');
           return;
-        case 'memory':
-          await this.handleMemorySlashCommand(command.args);
-          return;
-        case 'mcp':
-          await this.handleKwardMcpSlashCommand();
-          return;
-        case 'tools':
-          await this.handleKwardToolsSlashCommand();
-          return;
         case 'model':
           await this.handleModelSlashCommand(command.args);
           return;
@@ -144,48 +133,6 @@ export class LocalSlashCommandController {
           return;
         default:
           return;
-      }
-    } catch (error) {
-      this.options.session.addErrorMessage(getErrorMessage(error));
-      this.options.postState();
-    }
-  }
-
-  private async handleKwardMcpSlashCommand(): Promise<void> {
-    const client = this.options.getClient();
-    if (!hasKwardToolInventory(client)) {
-      return;
-    }
-
-    const inventory = await client.getToolInventory();
-    this.options.session.addSystemMessage(formatKwardMcpInventory(inventory));
-    this.options.postState();
-  }
-
-  private async handleKwardToolsSlashCommand(): Promise<void> {
-    const client = this.options.getClient();
-    if (!hasKwardToolInventory(client)) {
-      return;
-    }
-
-    const inventory = await client.getToolInventory();
-    this.options.session.addSystemMessage(formatKwardToolInventory(inventory));
-    this.options.postState();
-  }
-
-  private async handleMemorySlashCommand(args: string): Promise<void> {
-    try {
-      const parsed = parseKwardMemorySlashArgs(args);
-      const result = await runKwardMemoryAction({
-        client: this.options.getClient(),
-        action: parsed.action,
-        args: parsed.args,
-        showNotification: this.options.showNotification
-      });
-
-      if (result) {
-        this.options.session.addSystemMessage(result);
-        this.options.postState();
       }
     } catch (error) {
       this.options.session.addErrorMessage(getErrorMessage(error));

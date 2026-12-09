@@ -82,14 +82,14 @@ This decision supersedes [0001 — SDK over RPC](./0001-sdk-over-rpc.md) (the ex
 
 Implement the change in six small, independently verifiable increments. Run `npm run compile` and `npm test` after each increment so regressions are isolated to the step that introduced them.
 
-### 1. Remove the Kward backend and memory commands
+### ~~1. Remove the Kward backend and memory commands~~
 
-Remove all Kward runtime code, memory commands, and Kward-specific UI so the remaining codebase only deals with Pi-compatible backends.
+~~Remove all Kward runtime code, memory commands, and Kward-specific UI so the remaining codebase only deals with Pi-compatible backends.~~
 
-- Delete `src/kward/`, `src/agent/memory.ts`, `src/webview/kwardQuestion.ts`, and the Kward test suites (`src/test/suite/kward*.test.ts`).
-- Remove the 13 `tauren.memory.*` commands, their command-palette menu entries, `tauren.kward.path`, and the `kward` enum value from `package.json`, `src/extension.ts`, `src/settings/settingsRegistry.ts`, and `src/settings/taurenSettings.ts`.
-- Remove Kward branches from `src/taurenChatViewProvider.ts`, `src/taurenChatController.ts`, `src/sessions/agentSessionList.ts`, `src/sessions/taurenSessionManager.ts`, `src/commands/slashCommands.ts`, `src/controller/localSlashCommandController.ts`, `src/shared/agentRuntimeLabels.ts`, and `src/webview/`.
-- **Test gate:** `npm run compile` and `npm test` pass with no remaining `kward` references (`rg -i kward src/ package.json` returns empty).
+- ~~Delete `src/kward/`, `src/agent/memory.ts`, `src/webview/kwardQuestion.ts`, and the Kward test suites (`src/test/suite/kward*.test.ts`).~~
+- ~~Remove the 13 `tauren.memory.*` commands, their command-palette menu entries, `tauren.kward.path`, and the `kward` enum value from `package.json`, `src/extension.ts`, `src/settings/settingsRegistry.ts`, and `src/settings/taurenSettings.ts`.~~
+- ~~Remove Kward branches from `src/taurenChatViewProvider.ts`, `src/taurenChatController.ts`, `src/sessions/agentSessionList.ts`, `src/sessions/taurenSessionManager.ts`, `src/commands/slashCommands.ts`, `src/controller/localSlashCommandController.ts`, `src/shared/agentRuntimeLabels.ts`, and `src/webview/`.~~
+- ~~**Test gate:** `npm run compile` and `npm test` pass with no remaining `kward` references (`rg -i kward src/ package.json` returns empty).~~
 
 ### 2. Remove the in-process Pi SDK backend and build pipeline
 

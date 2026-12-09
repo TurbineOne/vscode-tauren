@@ -37,7 +37,7 @@ type ActiveRecording = {
   maxDurationTimer?: NodeJS.Timeout;
 };
 
-const whisperInitialPrompt = 'We are discussing software development in German and English. Technical terms include: git commit, commit, commit message, git push, git pull, git rebase, git checkout, git diff, GitHub, pull request, branch, repository, refactor, TypeScript, JavaScript, Ruby, Python, VSCode, Kward, Tauren, Claude, Codex, OpenAI, API, MCP, JSON, CLI, TUI, RPC, debugging, deployment, tokens, embeddings, RAG.';
+const whisperInitialPrompt = 'We are discussing software development in German and English. Technical terms include: git commit, commit, commit message, git push, git pull, git rebase, git checkout, git diff, GitHub, pull request, branch, repository, refactor, TypeScript, JavaScript, Ruby, Python, VSCode, Tauren, Claude, Codex, OpenAI, API, MCP, JSON, CLI, TUI, RPC, debugging, deployment, tokens, embeddings, RAG.';
 
 type TranscriptionContext = {
   modelId: VoiceModelId;

@@ -13,7 +13,6 @@ import type { AgentClient } from '../agent/clientTypes';
 import type { ChangeReviewController } from '../diff/changeReviewController';
 import type { TaurenChatControllerOptions } from '../controller/types';
 import type { ThinkingLevelStepDirection } from '../controller/thinkingLevelSteps';
-import type { KwardMemoryAction } from '../kward/memoryActions';
 import type { PiPromptContextInput } from '../prompt/types';
 import type { SettingValue, TaurenSettingId } from '../settings/settingsRegistry';
 import { getErrorMessage } from '../controller/errors';
@@ -288,10 +287,6 @@ export class TaurenSessionManager {
 
   public async stepThinkingLevel(direction: ThinkingLevelStepDirection): Promise<void> {
     await this.active().controller.stepThinkingLevel(direction);
-  }
-
-  public async runMemoryAction(action: KwardMemoryAction): Promise<void> {
-    await this.active().controller.runMemoryAction(action);
   }
 
   public toggleSessionList(): void {
@@ -1231,9 +1226,7 @@ export class TaurenSessionManager {
   }
 
   private updateActivePersistence(session: OpenSession): void {
-    const sessionFile = this.isEmptyUnnamedKwardSession(session)
-      ? undefined
-      : session.state?.currentSessionFile || undefined;
+    const sessionFile = session.state?.currentSessionFile || undefined;
     this.options.onSessionFileChange?.(sessionFile);
   }
 
@@ -1252,17 +1245,8 @@ export class TaurenSessionManager {
     }
 
     if (id === this.activeSessionId) {
-      this.options.onSessionFileChange?.(session && this.isEmptyUnnamedKwardSession(session) ? undefined : sessionFile);
+      this.options.onSessionFileChange?.(sessionFile);
     }
-  }
-
-  private isEmptyUnnamedKwardSession(session: OpenSession): boolean {
-    const state = session.state;
-    return this.options.getTaurenSettingValues?.()['tauren.backend'] === 'kward'
-      && state !== undefined
-      && state.sessionLoading !== true
-      && (state.messages?.length ?? 0) === 0
-      && !state.currentSessionName?.trim();
   }
 
   private postActiveState(): void {

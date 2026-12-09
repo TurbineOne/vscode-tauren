@@ -1,7 +1,5 @@
 import {
   webviewHiddenLocalSlashCommandNames,
-  webviewKwardLocalSlashCommands,
-  webviewKwardMemoryCommandOptions,
   webviewLocalSlashCommands
 } from '../constants';
 import type { FileSuggestion, SlashCommand, WebviewState } from '../types';
@@ -499,11 +497,7 @@ export class SuggestionMenuController {
 
   private getAllSlashCommands(): SlashCommand[] {
     const state = this.options.getState();
-    const backend = state.settings.values['tauren.backend'];
-    const commands = webviewLocalSlashCommands.filter((command) => command.name !== 'memory' || backend === 'kward');
-    if (backend === 'kward') {
-      commands.push(...webviewKwardLocalSlashCommands);
-    }
+    const commands = [...webviewLocalSlashCommands];
     const names = new Set([
       ...commands.map((command) => command.name),
       ...webviewHiddenLocalSlashCommandNames
@@ -572,14 +566,7 @@ export class SuggestionMenuController {
   }
 
   private getCommandOptionProviders(): CommandOptionProvider[] {
-    const state = this.options.getState();
-    const providers: CommandOptionProvider[] = [];
-
-    if (state.settings.values['tauren.backend'] === 'kward') {
-      providers.push({ name: 'memory', source: 'memory', options: webviewKwardMemoryCommandOptions });
-    }
-
-    return providers;
+    return [];
   }
 
   private renderSlashMenu(query: string): void {

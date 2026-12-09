@@ -7,7 +7,6 @@ import { createConfiguredAgentClient } from '../../taurenChatViewProvider';
 import { resolveSbxWorkspace } from '../../sbx/extensionClient';
 import { SbxClient } from '../../sbx/sbxClient';
 import { PiSdkClient } from '../../sdk/piSdkClient';
-import { KwardClient } from '../../kward/kwardClient';
 import { createCancellingExtensionUi } from '../../extensionUi/types';
 import { affectsAnyTaurenExtensionSetting, affectsAnyTaurenSetting, getBackendSetting, getSbxSettings, getTaurenSettingValues } from '../../settings/taurenSettings';
 import { settingDefinitions } from '../../settings/settingsRegistry';
@@ -20,7 +19,7 @@ suite('Tauren settings', () => {
       getRejectEditWriteOutsideWorkspace: () => false, onExtensionLoadError: () => {},
       sbx: { extensionDirectory: root, workspace: root, onDiagnostic: () => {} }
     };
-    for (const [backend, Client] of [['pi', PiSdkClient], ['kward', KwardClient], ['sbx', SbxClient]] as const) {
+    for (const [backend, Client] of [['pi', PiSdkClient], ['sbx', SbxClient]] as const) {
       await withGlobalSettings({ backend }, () => {
         const first = createConfiguredAgentClient({}, dependencies);
         const second = createConfiguredAgentClient({}, dependencies);
@@ -111,8 +110,8 @@ suite('Tauren settings', () => {
       ['sbx.sandboxName', ['test']]
     ] as const;
     for (const [key, value] of malformed) {
-      await withGlobalSettings({ backend: 'kward', [key]: value }, () => {
-        assert.strictEqual(getBackendSetting(), 'kward');
+      await withGlobalSettings({ backend: 'pi', [key]: value }, () => {
+        assert.strictEqual(getBackendSetting(), 'pi');
         assert.doesNotThrow(() => getTaurenSettingValues());
         assert.throws(() => getSbxSettings(), (error) => error instanceof Error && error.message.startsWith(`tauren.${key} `));
       });

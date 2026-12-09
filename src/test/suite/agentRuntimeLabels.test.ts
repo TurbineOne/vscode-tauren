@@ -7,10 +7,4 @@ suite('Agent runtime labels', () => {
     assert.strictEqual(getAgentRuntimeWorkingText(undefined), 'Pi engine is working');
     assert.strictEqual(getAgentRuntimeWorkingText(undefined, { ellipsis: true }), 'Pi engine is working...');
   });
-
-  test('uses Kward label for Kward backend', () => {
-    assert.strictEqual(getAgentRuntimeLabel('kward'), 'Kward');
-    assert.strictEqual(getAgentRuntimeWorkingText('kward'), 'Kward is working');
-    assert.strictEqual(getAgentRuntimeWorkingText('kward', { ellipsis: true }), 'Kward is working...');
-  });
 });

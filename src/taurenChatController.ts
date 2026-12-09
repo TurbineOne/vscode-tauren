@@ -3,14 +3,12 @@ import { createWebviewStateMessage } from './sidebar/chatWebview';
 import type {
   WebviewAuthProvider,
   WebviewAuthState,
-  WebviewKwardQuestionRequest,
   WebviewMessage,
   WebviewSlashCommand,
   WebviewStateMessage
 } from './webviewProtocol/types';
 import { createWebviewMessageSyncPlan, type PostedWebviewChatSync, type WebviewMessageSyncPlan } from './webviewProtocol/messagePatch';
 import { StatePublisher } from './controller/statePublisher';
-import type { KwardMemoryAction } from './kward/memoryActions';
 import type { AgentClient } from './agent/clientTypes';
 import type { ComposerCompletionApplication, ComposerCompletionApplied, ComposerCompletionCapabilities, ComposerCompletionRequest, ComposerCompletionResult } from '@tauren/shared/completion/types';
 import type { TaurenChatControllerOptions } from './controller/types';
@@ -30,7 +28,6 @@ import {
 } from './metadata/sessionMetadata';
 import { SessionDiffController } from './diff/sessionDiffController';
 import { getErrorMessage } from './controller/errors';
-import { isKwardOnlyBuiltinSlashCommand } from './commands/slashCommands';
 import { parseLocalSlashCommand, parseSlashCommand } from './controller/slashCommandParsing';
 import { LocalSlashCommandController } from './controller/localSlashCommandController';
 import { SessionHistoryController } from './sessions/sessionHistoryController';
@@ -44,7 +41,6 @@ import { getPiStartupCwdState, type PiStartupCwdState } from './workspace/cwdSaf
 import { getSettingDefinition, isPiSettingId, isTaurenSettingId, type SettingId, type SettingValue } from './settings/settingsRegistry';
 import { getSteppedThinkingLevel, type ThinkingLevelStepDirection } from './controller/thinkingLevelSteps';
 import { getAgentRuntimeWorkingText } from './shared/agentRuntimeLabels';
-import { isRecord } from './shared/typeGuards';
 
 export type { TaurenChatControllerOptions } from './controller/types';
 
@@ -85,7 +81,6 @@ export class TaurenChatController {
   private workspaceWarningNoticeAdded = false;
   private authState: WebviewAuthState = { providers: [] };
   private authAbortController: AbortController | undefined;
-  private pendingKwardQuestion: WebviewKwardQuestionRequest | undefined;
 
   public constructor(private readonly options: TaurenChatControllerOptions) {
     this.sessionDiffController = new SessionDiffController({
@@ -405,12 +400,6 @@ export class TaurenChatController {
       case 'authCancel':
         this.cancelAuthFlow();
         return;
-      case 'kwardQuestionAnswer':
-        await this.answerKwardQuestion(message.sessionId, message.questionRequestId, message.answers);
-        return;
-      case 'kwardQuestionCancel':
-        await this.answerKwardQuestion(message.sessionId, message.questionRequestId, []);
-        return;
       case 'refreshSessions':
         await this.sessionView.refreshSessions();
         return;
@@ -484,10 +473,7 @@ export class TaurenChatController {
   }
 
   private async handleSubmitMessage(message: Extract<WebviewMessage, { type: 'submit' }>): Promise<void> {
-    const parsedLocalSlashCommand = parseLocalSlashCommand(message.text);
-    const localSlashCommand = parsedLocalSlashCommand && (!isKwardOnlyBuiltinSlashCommand(parsedLocalSlashCommand.name) || this.getBackend() === 'kward')
-      ? parsedLocalSlashCommand
-      : undefined;
+    const localSlashCommand = parseLocalSlashCommand(message.text);
 
     if (this.session.isBusy) {
       if (this.slashCommandController.isCompacting) {
@@ -582,10 +568,6 @@ export class TaurenChatController {
       this.session.failActivePrompt(getErrorMessage(error));
       this.postState();
     }
-  }
-
-  public async runMemoryAction(action: KwardMemoryAction): Promise<void> {
-    await this.slashCommandController.handle({ name: 'memory', args: action });
   }
 
   public async runLocalSlashCommand(name: string, args = ''): Promise<void> {
@@ -850,8 +832,7 @@ export class TaurenChatController {
       ),
       settingsView: this.settingsView.getWebviewState(),
       ...(hasAuthStatePayload(this.authState) ? { auth: this.authState } : {}),
-      ...(this.options.voiceController ? { voice: this.options.voiceController.getState() } : {}),
-      ...(this.pendingKwardQuestion ? { kwardQuestion: this.pendingKwardQuestion } : {})
+      ...(this.options.voiceController ? { voice: this.options.voiceController.getState() } : {})
     });
 
     if (chatSync) {
@@ -878,26 +859,6 @@ export class TaurenChatController {
   private showLoginSettings(_mode: 'login' | 'logout'): void {
     this.showSettings('login');
     void this.refreshAuthProviders({ startClient: true, force: true });
-  }
-
-  private async answerKwardQuestion(sessionId: string, questionRequestId: string, answers: Array<{ question: string; answer: string }>): Promise<void> {
-    const client = this.getExistingClient();
-    if (!client?.answerQuestion) {
-      this.session.addErrorMessage('Kward question bridge is not available for this backend.');
-      this.postState();
-      return;
-    }
-
-    try {
-      await client.answerQuestion(sessionId, questionRequestId, answers);
-      if (this.pendingKwardQuestion?.questionRequestId === questionRequestId) {
-        this.pendingKwardQuestion = undefined;
-      }
-      this.postState();
-    } catch (error) {
-      this.session.addErrorMessage(getErrorMessage(error));
-      this.postState();
-    }
   }
 
   private async refreshAuthProviders(options: { startClient?: boolean; force?: boolean } = {}): Promise<void> {
@@ -1643,28 +1604,11 @@ export class TaurenChatController {
   }
 
   private handleAgentEvent(event: AgentEvent): void {
-    if (event.type === 'question_request') {
-      const request = isAgentQuestionEventRequest(event.request) ? event.request : undefined;
-      if (request) {
-        this.pendingKwardQuestion = request;
-        this.postState();
-      }
-      return;
-    }
-
-    if (event.type === 'agent_end') {
-      this.pendingKwardQuestion = undefined;
-    }
-
     this.piEventHandler.handleEvent(event);
   }
 
   private refreshSessionMetaAfterAgentEnd(): void {
     void this.refreshSessionMeta();
-
-    if (this.getBackend() === 'kward') {
-      void this.sessionView.refreshSessions();
-    }
   }
 
   private handleClientError(message: string): void {
@@ -1675,13 +1619,6 @@ export class TaurenChatController {
     this.sessionHistory.setLoading(false);
     this.postState();
   }
-}
-
-function isAgentQuestionEventRequest(value: unknown): value is WebviewKwardQuestionRequest {
-  return isRecord(value)
-    && typeof value.sessionId === 'string'
-    && typeof value.questionRequestId === 'string'
-    && Array.isArray(value.questions);
 }
 
 function toPiImages(images: PiPromptImageAttachment[]): PiImageContent[] | undefined {

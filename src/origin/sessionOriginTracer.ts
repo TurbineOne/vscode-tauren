@@ -1,4 +1,3 @@
-import { listKwardSessionCandidates } from '../kward/sessionList';
 import type { AgentSessionBackend } from '../sessions/agentSessionList';
 import { discoverSbxSessionFiles, listPiSessionCandidates, type SbxSessionScope } from '../sessions/piSessionList';
 import {
@@ -13,7 +12,6 @@ export type TraceOriginOptions = SbxSessionScope & {
   backend?: AgentSessionBackend;
   cwd?: string;
   currentSessionFile?: string;
-  kwardPath?: string;
   sessionFiles?: string[];
 };
 
@@ -48,13 +46,10 @@ async function getSessionCandidates(options: TraceOriginOptions): Promise<Sessio
     return dedupeSessions(options.sessionFiles.map((sessionPath) => ({ path: sessionPath })));
   }
 
-  const sessions = options.backend === 'kward'
-    ? await listKwardSessionCandidates({
-      cwd: options.cwd,
-      currentSessionFile: options.currentSessionFile,
-      kwardPath: options.kwardPath
-    })
-    : await listPiSessionCandidates({ cwd: options.cwd, currentSessionFile: options.currentSessionFile });
+  const sessions = await listPiSessionCandidates({
+    cwd: options.cwd,
+    currentSessionFile: options.currentSessionFile
+  });
 
   return dedupeSessions(sessions.map((session) => ({
     path: session.path,

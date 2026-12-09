@@ -235,30 +235,6 @@ suite('Chat webview helpers', () => {
     assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogout', providerId: 'anthropic' }), { type: 'authLogout', providerId: 'anthropic' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'authRefresh' }), { type: 'authRefresh' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'authCancel' }), { type: 'authCancel' });
-    assert.deepStrictEqual(
-      parseWebviewMessage({
-        type: 'kwardQuestionAnswer',
-        sessionId: 'session-1',
-        questionRequestId: 'question-1',
-        answers: [
-          { question: 'First?', answer: 'A' },
-          { question: 'Second?', answer: 'Custom text' }
-        ]
-      }),
-      {
-        type: 'kwardQuestionAnswer',
-        sessionId: 'session-1',
-        questionRequestId: 'question-1',
-        answers: [
-          { question: 'First?', answer: 'A' },
-          { question: 'Second?', answer: 'Custom text' }
-        ]
-      }
-    );
-    assert.deepStrictEqual(
-      parseWebviewMessage({ type: 'kwardQuestionCancel', sessionId: 'session-1', questionRequestId: 'question-1' }),
-      { type: 'kwardQuestionCancel', sessionId: 'session-1', questionRequestId: 'question-1' }
-    );
     assert.deepStrictEqual(parseWebviewMessage({ type: 'refreshSessions' }), { type: 'refreshSessions' });
     assert.deepStrictEqual(
       parseWebviewMessage({ type: 'searchSessions', requestId: 1, query: 'session list', namedOnly: true }),
@@ -429,13 +405,6 @@ suite('Chat webview helpers', () => {
     assert.deepStrictEqual(parseWebviewMessage({ type: 'setSettingsSection', section: 'bogus' }), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogin', providerId: '' }), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'authLogout', providerId: 42 }), { type: 'unknown' });
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'kwardQuestionAnswer', sessionId: '', questionRequestId: 'question-1', answers: [] }), { type: 'unknown' });
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'kwardQuestionAnswer', sessionId: 'session-1', questionRequestId: 'question-1', answers: 'nope' }), { type: 'unknown' });
-    assert.deepStrictEqual(
-      parseWebviewMessage({ type: 'kwardQuestionAnswer', sessionId: 'session-1', questionRequestId: 'question-1', answers: [{ question: 'First?', answer: 42 }] }),
-      { type: 'unknown' }
-    );
-    assert.deepStrictEqual(parseWebviewMessage({ type: 'kwardQuestionCancel', sessionId: '', questionRequestId: 'question-1' }), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'openExternal', url: 'file:///tmp/session.html' }), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'submit', text: 42 }), { type: 'unknown' });
     assert.deepStrictEqual(parseWebviewMessage({ type: 'searchSessions', requestId: 0, query: 'x', namedOnly: false }), { type: 'unknown' });
@@ -516,7 +485,7 @@ suite('Chat webview helpers', () => {
     assert.ok(html.includes('transition: transform var(--tauren-lane-transition-duration) var(--tauren-lane-transition-easing);'));
     assert.match(html, /\.composer--list-hidden \{\n      opacity: 0;\n      pointer-events: none;\n      transform: translateY\(0\);/);
     assert.match(html, /\.custom-ui \{\n      position: relative;\n      grid-row: 5;/);
-    assert.match(html, /\.custom-ui--overlay,\n    \.kward-question \{\n      position: absolute;/);
+    assert.match(html, /\.custom-ui--overlay \{\n      position: absolute;/);
     assert.match(html, /\.composer--custom-replaced \{\n      display: none;/);
     assert.ok(!html.includes('transform: translateY(32px);'));
     assert.match(html, /\.tauren-view--has-extension-widgets-above \.messages \{\n      padding-bottom: calc\(14px \+ 1lh\);/);

@@ -12,7 +12,7 @@ suite('Transcript formatting', () => {
     }]);
   });
 
-  test('restores Kward turn duration and token statistics on the assistant message', () => {
+  test('restores turn duration and token statistics on the assistant message', () => {
     assert.deepStrictEqual(formatAgentMessages([{
       role: 'assistant',
       content: 'Done.',

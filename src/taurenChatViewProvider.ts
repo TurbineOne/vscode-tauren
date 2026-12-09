@@ -18,9 +18,7 @@ import type { WebviewLane, WebviewMessage, WebviewPerfEvent, WebviewScrollComman
 import { type AgentClientFactory, type AgentClient } from './agent/clientTypes';
 import type { AgentClientOptions } from './agent/types';
 import { PiSdkClient } from './sdk/piSdkClient';
-import { KwardClient } from './kward/kwardClient';
 import { createSbxExtensionClient, resolveSbxWorkspace } from './sbx/extensionClient';
-import type { KwardMemoryAction } from './kward/memoryActions';
 import { listAgentSessions } from './sessions/agentSessionList';
 import { discoverSbxSessionFiles } from './sessions/piSessionList';
 import type { CustomUiHostMessage } from './extensionUi/customUiHost';
@@ -66,7 +64,6 @@ import {
   getAllowRemoteImagesSetting,
   getAnimationsEnabledSetting,
   getBackendSetting,
-  getKwardPathSetting,
   getConfirmSessionDeletionSetting,
   getCustomUiThemeSetting,
   getDebugPerformanceSetting,
@@ -126,14 +123,6 @@ export function createConfiguredAgentClient(
     if (!dependencies.sbx) throw new Error('Docker Sandboxes is not configured for this client.');
     return createSbxExtensionClient({ ...options, extensionUi: options.extensionUi ?? dependencies.extensionUi },
       dependencies.sbx.extensionDirectory, dependencies.sbx.workspace, dependencies.sbx.onDiagnostic);
-  }
-  if (backend === 'kward') {
-    return new KwardClient({
-      ...options,
-      extensionUi: options.extensionUi ?? dependencies.extensionUi,
-      kwardPath: getKwardPathSetting(),
-      showNotification: dependencies.showNotification
-    });
   }
 
   return new PiSdkClient({
@@ -373,7 +362,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
           this.setBackendContext();
         }
 
-        if (event.affectsConfiguration('tauren.backend') || event.affectsConfiguration('tauren.kward.path')
+        if (event.affectsConfiguration('tauren.backend')
           || (getBackendSetting() === 'sbx' && event.affectsConfiguration('tauren.sbx'))) {
           this.restartBackendForConfigurationChange();
         }
@@ -685,10 +674,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     this.postPaneScroll(parseScrollCommand(options));
   }
 
-  public async runMemoryAction(action: KwardMemoryAction): Promise<void> {
-    await this.controller.runMemoryAction(action);
-  }
-
   public async acceptChangeReview(targetUri?: vscode.Uri): Promise<void> {
     await this.changeReviewController.accept(targetUri);
   }
@@ -993,8 +978,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
             cwd,
             sbxSessionStore: scope?.sessionDirectory,
             sbxWorkspace: scope?.workspace,
-            currentSessionFile: readCurrentSessionFile(this.workspaceState),
-            ...(backend === 'kward' ? { kwardPath: getKwardPathSetting() } : {})
+            currentSessionFile: readCurrentSessionFile(this.workspaceState)
           });
         } catch (error) {
           this.showNotification(`Tauren could not trace session history: ${error instanceof Error ? error.message : String(error)}`, 'error');
@@ -1488,10 +1472,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   private async deleteSession(sessionPath: string, displayName: string): Promise<SessionDeletionResult> {
-    if (getBackendSetting() === 'kward') {
-      return this.deleteKwardSession(sessionPath, displayName);
-    }
-
     const useTrash = this.supportsTrash();
 
     if (getConfirmSessionDeletionSetting()) {
@@ -1565,38 +1545,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     return vscode.workspace.fs.delete(uri, options);
   }
 
-  private async deleteKwardSession(sessionPath: string, displayName: string): Promise<SessionDeletionResult> {
-    if (getConfirmSessionDeletionSetting()) {
-      const deleteSession = 'Delete Session';
-      const selected = await this.confirmWarningModal(`Delete "${displayName}"?`, sessionPath, deleteSession);
-
-      if (selected !== deleteSession) {
-        return false;
-      }
-    }
-
-    const client = createConfiguredAgentClient({ cwd: this.workspaceCwdProvider(), sessionFile: sessionPath }, {
-      extensionUi: {
-        notify: (message, notifyType) => this.showNotification(message, notifyType),
-        select: (title, options) => vscode.window.showQuickPick(options, { title, placeHolder: title }),
-        confirm: (title, message) => this.showConfirmation(title, message),
-        input: (title, placeholder) => vscode.window.showInputBox({ title, placeHolder: placeholder })
-      },
-      showNotification: (message, notifyType) => this.showNotification(message, notifyType),
-      getRejectEditWriteOutsideWorkspace: () => getRejectEditWriteOutsideWorkspaceSetting(),
-      onExtensionLoadError: (path, error) => this.writeExtensionLoadError(path, error)
-    });
-
-    try {
-      if (!client.deleteSession) {
-        throw new Error('Kward backend does not support session deletion yet.');
-      }
-      return (await client.deleteSession(sessionPath)) ? 'deleted' : false;
-    } finally {
-      client.dispose();
-    }
-  }
-
   private async deleteSessions(targets: readonly BatchSessionDeletionTarget[]): Promise<BatchSessionDeletionResult> {
     if (targets.length === 0) {
       return { deletedPaths: [], mode: 'trash' };
@@ -1607,10 +1555,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       return deleted
         ? { deletedPaths: [targets[0].sessionPath], mode: deleted === 'deleted' ? 'deleted' : 'trash' }
         : { deletedPaths: [], mode: 'trash' };
-    }
-
-    if (getBackendSetting() === 'kward') {
-      return this.deleteKwardSessions(targets);
     }
 
     const useTrash = this.supportsTrash();
@@ -1733,64 +1677,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       : formatBatchSessionDeletionDetail(remaining);
     const selected = await this.confirmWarningModal(message, detail, deletePermanently);
     return selected === deletePermanently;
-  }
-
-  private async deleteKwardSessions(targets: readonly BatchSessionDeletionTarget[]): Promise<BatchSessionDeletionResult> {
-    if (getConfirmSessionDeletionSetting()) {
-      const deleteSessionsLabel = 'Delete Sessions';
-      const selected = await this.confirmWarningModal(
-        `Delete ${targets.length} sessions?`,
-        formatBatchSessionDeletionDetail(targets),
-        deleteSessionsLabel
-      );
-
-      if (selected !== deleteSessionsLabel) {
-        return { deletedPaths: [], mode: 'deleted' };
-      }
-    }
-
-    const client = createConfiguredAgentClient({ cwd: this.workspaceCwdProvider(), sessionFile: targets[0].sessionPath }, {
-      extensionUi: {
-        notify: (message, notifyType) => this.showNotification(message, notifyType),
-        select: (title, options) => vscode.window.showQuickPick(options, { title, placeHolder: title }),
-        confirm: (title, message) => this.showConfirmation(title, message),
-        input: (title, placeholder) => vscode.window.showInputBox({ title, placeHolder: placeholder })
-      },
-      showNotification: (message, notifyType) => this.showNotification(message, notifyType),
-      getRejectEditWriteOutsideWorkspace: () => getRejectEditWriteOutsideWorkspaceSetting(),
-      onExtensionLoadError: (path, error) => this.writeExtensionLoadError(path, error)
-    });
-
-    const deletedPaths: string[] = [];
-    let firstError: string | undefined;
-
-    try {
-      if (!client.deleteSession) {
-        throw new Error('Kward backend does not support session deletion yet.');
-      }
-
-      for (const target of targets) {
-        try {
-          if (await client.deleteSession(target.sessionPath)) {
-            deletedPaths.push(target.sessionPath);
-          }
-        } catch (error) {
-          firstError ??= getErrorMessage(error);
-        }
-      }
-    } finally {
-      client.dispose();
-    }
-
-    if (deletedPaths.length === 0 && firstError) {
-      throw new Error(firstError);
-    }
-
-    return {
-      deletedPaths,
-      mode: 'deleted',
-      ...(firstError ? { error: firstError } : {})
-    };
   }
 
   private postInputFocus(): void {
