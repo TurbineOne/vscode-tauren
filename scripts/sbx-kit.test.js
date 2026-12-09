@@ -5,21 +5,16 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { piVersionsMatch, quoteRemoteArgument, stageProbeMixin } = require('./test-helpers/sbx-kit');
-const { piImageReference } = require('./sbx-kit-config.json');
 
-test('staging creates separate sandbox and mixin kits with a disposable probe payload', () => {
+test('staging creates separate test sandbox fixture and mixin kit with a disposable probe payload', () => {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'tauren-mixin-test-'));
   try {
     const { kit, piKit, workspace } = stageProbeMixin(temporaryDirectory);
     const sandboxDescriptor = fs.readFileSync(path.join(piKit, 'spec.yaml'), 'utf8');
-    assert(sandboxDescriptor.includes(`  image: ${JSON.stringify(piImageReference)}`));
+    assert.match(sandboxDescriptor, /^  image: "[^"\s]+@sha256:[a-f0-9]{64}"$/m, 'Test sandbox fixture must pin an image SHA-256 digest');
     assert(/^name: pi$/m.test(sandboxDescriptor), 'Base agent name must satisfy the mixin requires.agent: pi');
-    assert(!sandboxDescriptor.includes('{{piImageReference}}'), 'Image placeholder must be rendered');
+    assert(!sandboxDescriptor.includes('{{piImageReference}}'), 'Image placeholder must not appear in test fixture');
     assert(!/^extends\s*:/m.test(sandboxDescriptor), 'Sandbox must not require parent resolution');
-    // SBX, not staging, expands credential templates. Preserve them verbatim.
-    for (const token of ['AccessToken', 'RefreshToken', 'ExpiresAt']) {
-      assert(sandboxDescriptor.includes(`{{.${token}}}`), `Missing credential template: ${token}`);
-    }
     assert.deepEqual(fs.readdirSync(piKit), ['spec.yaml']);
     const descriptor = fs.readFileSync(path.join(kit, 'spec.yaml'), 'utf8');
     // Assert the installation contract, allowing unrelated declarations to evolve.
@@ -37,7 +32,7 @@ test('staging creates separate sandbox and mixin kits with a disposable probe pa
     assert.equal(fs.statSync(path.join(payload, 'installation-probe.mjs')).mode & 0o777, 0o644);
     assert.equal(fs.statSync(payload).mode & 0o777, 0o755);
     assert.deepEqual(fs.readdirSync(workspace), []);
-    assert.deepEqual(fs.readdirSync(path.resolve(__dirname, '../resources/sbx-kit')).sort(), ['mixin.yaml', 'sandbox.yaml']);
+    assert.deepEqual(fs.readdirSync(path.resolve(__dirname, '../resources/sbx-kit')).sort(), ['mixin.yaml']);
     assert.deepEqual(fs.readdirSync(temporaryDirectory).sort(), ['pi-kit', 'tauren-mixin', 'workspace']);
   } finally {
     fs.rmSync(temporaryDirectory, { recursive: true, force: true });

@@ -63,7 +63,7 @@ suite('Tauren settings', () => {
       const providerSpec = {
         version: 1,
         command: ['sbx', 'create'],
-        agent: '@tauren/bundled-pi-kit',
+        agent: 'pi-sandbox-kit',
         workspaces: [workspace, providerAgents, providerSessions],
         options: {
           kit: [providerKit],

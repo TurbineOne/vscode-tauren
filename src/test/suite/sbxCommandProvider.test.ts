@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import {
   buildPiSbxCommandProvider,
   buildSbxCreateArgv,
-  defaultCommandProvider,
+  packagedSandboxKits,
   parseCommandProviderResponse,
   PI_SBX_EXECUTABLE,
   runCommandProvider,
@@ -197,24 +197,17 @@ suite('sbx command provider', () => {
     });
   });
 
-  suite('default provider', () => {
-    test('returns the packaged kit as a Version 1 spec without spawning sbx', () => {
-      const kit = '/extension with spaces/kit;$(not-a-command)';
-      const result = defaultCommandProvider(kit);
-      assert.deepStrictEqual(result, {
-        version: 1,
-        command: ['sbx', 'create'],
-        agent: kit,
-        workspaces: [],
-        options: { 'no-input': true }
+  suite('packaged sandbox kits', () => {
+    test('resolves only the server mixin directory', () => {
+      const extensionDir = '/extension with spaces/tauren';
+      assert.deepStrictEqual(packagedSandboxKits(extensionDir), {
+        serverMixinDirectory: path.join(extensionDir, 'resources/generated-sbx-kit')
       });
-      result.command.push('changed');
-      assert.deepStrictEqual(defaultCommandProvider(kit).command, ['sbx', 'create']);
     });
 
-    for (const kit of ['', 'relative/kit', '/kit\0bad']) {
-      test(`rejects invalid kit path ${JSON.stringify(kit)}`, () => {
-        assert.throws(() => defaultCommandProvider(kit), /path must be absolute/);
+    for (const dir of ['', 'relative/ext', '/ext\0bad']) {
+      test(`rejects invalid extension directory ${JSON.stringify(dir)}`, () => {
+        assert.throws(() => packagedSandboxKits(dir), /Extension directory must be absolute/);
       });
     }
   });

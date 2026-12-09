@@ -121,14 +121,14 @@ Implement the change in six small, independently verifiable increments. Run `npm
 - ~~Update `src/test/suite/taurenSettings.test.ts`, `src/test/suite/sbxCommandProvider.test.ts`, `src/test/suite/sbxLifecycle.test.ts`, and `src/test/suite/settingsRegistry.test.ts` to cover the new settings and hardcoded invocation.~~
 - ~~**Test gate:** `npm run compile` and `npm test` pass; unit tests verify that empty `commandArgs` runs `pi-sbx command`, configured args are appended verbatim without shell parsing, and untrusted workspaces are rejected before spawning `pi-sbx`.~~
 
-### 5. Remove the bundled standalone sandbox kit and switch real-SBX tests to a test-only fixture
+### ~~5. Remove the bundled standalone sandbox kit and switch real-SBX tests to a test-only fixture~~
 
-Remove the shipped standalone sandbox kit so only the server mixin is built and packaged, while keeping real-SBX tests self-contained.
+~~Remove the shipped standalone sandbox kit so only the server mixin is built and packaged, while keeping real-SBX tests self-contained.~~
 
-- Delete `resources/sbx-kit/sandbox.yaml`, `scripts/sbx-kit-config.json`, `defaultCommandProvider()` in `src/sbx/commandProvider.ts`, and the `@tauren/bundled-pi-kit` handling in `src/sbx/commandComposition.ts`.
-- Update `scripts/build-sandbox-kit.js`, `scripts/clean.js`, and `packagedSandboxKits()` in `src/sbx/commandProvider.ts` so only `resources/generated-sbx-kit` (the server mixin) is staged and referenced.
-- Move the minimal pinned sandbox descriptor used for opt-in real-SBX verification into a test-only fixture under `scripts/fixtures/` and update `scripts/smoke-sbx-kit.js`, `scripts/sbx-kit.test.js`, `scripts/sandbox-package.test.js`, and `scripts/sandbox-package.sbx.test.js` to use that fixture.
-- **Test gate:** `npm run compile`, `npm run test:sbx-kit`, `npm run test:sandbox-package`, and `npm test` pass; inspecting the packaged VSIX confirms `resources/generated-sbx-kit` is present and `resources/generated-sbx-sandbox` and `resources/pi-sdk-runtime` are absent.
+- ~~Delete `resources/sbx-kit/sandbox.yaml`, `scripts/sbx-kit-config.json`, `defaultCommandProvider()` in `src/sbx/commandProvider.ts`, and the `@tauren/bundled-pi-kit` handling in `src/sbx/commandComposition.ts`.~~
+- ~~Update `scripts/build-sandbox-kit.js`, `scripts/clean.js`, and `packagedSandboxKits()` in `src/sbx/commandProvider.ts` so only `resources/generated-sbx-kit` (the server mixin) is staged and referenced.~~
+- ~~Move the minimal pinned sandbox descriptor used for opt-in real-SBX verification into a test-only fixture under `scripts/fixtures/` and update `scripts/smoke-sbx-kit.js`, `scripts/sbx-kit.test.js`, `scripts/sandbox-package.test.js`, and `scripts/sandbox-package.sbx.test.js` to use that fixture.~~
+- ~~**Test gate:** `npm run compile`, `npm run test:sbx-kit`, `npm run test:sandbox-package`, and `npm test` pass; inspecting the packaged VSIX confirms `resources/generated-sbx-kit` is present and `resources/generated-sbx-sandbox` and `resources/pi-sdk-runtime` are absent.~~
 
 ### 6. Update documentation, ADRs, and run full verification
 

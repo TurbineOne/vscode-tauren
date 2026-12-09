@@ -217,7 +217,7 @@ test('actual VSIX server uses an independently provisioned Pi harness outside th
     const server = path.join(kit, 'files/home/.tauren/server');
     const main = path.join(server, 'dist/main.js');
     for (const file of [main, path.join(server, 'package.json'), path.join(kit, 'spec.yaml'),
-      path.join(extension, 'resources/generated-sbx-sandbox/spec.yaml'), path.join(server, 'dist/sandboxPi.js')]) {
+      path.join(server, 'dist/sandboxPi.js')]) {
       assert(fs.statSync(file).isFile(), `Missing packaged asset: ${file}`);
     }
     const payloadFiles = filesBelow(server).map(file => path.relative(server, file).split(path.sep).join('/'));
@@ -235,16 +235,12 @@ test('actual VSIX server uses an independently provisioned Pi harness outside th
     assert(require('./verify-sandbox-sdk-version').sdkVersionsCompatible(sharedPi, expectedPi));
     assert.equal(readJson(path.join(server, 'package.json')).sandboxPiSdkVersion, expectedPi);
     assert(!fs.existsSync(path.join(extension, 'resources/pi-sdk-runtime')), 'Extension must not ship in-process Pi SDK runtime');
+    assert(!fs.existsSync(path.join(extension, 'resources/generated-sbx-sandbox')), 'Extension must not ship standalone sandbox kit');
     assert.equal(readJson(path.join(extension, 'package.json')).version, readJson(path.join(root, 'package.json')).version);
-    const image = readJson(path.join(root, 'scripts/sbx-kit-config.json')).piImageReference;
-    const descriptor = fs.readFileSync(path.join(extension, 'resources/generated-sbx-sandbox/spec.yaml'), 'utf8');
-    assert(descriptor.includes(image), 'Packaged descriptor must contain configured pinned image');
-    assert(!descriptor.includes('{{piImageReference}}'), 'Descriptor image must be rendered');
     const manifest = readJson(path.join(kit, 'build-manifest.json'));
     assert.equal(manifest.formatVersion, 1);
     assert.equal(manifest.piSdkVersion, expectedPi);
     assert.equal(manifest.runtimeSource, 'sandbox-pi');
-    assert.equal(manifest.piImageReference, image);
     assert.equal(manifest.extensionVersion, readJson(path.join(extension, 'package.json')).version);
     assert.equal(manifest.serverVersion, readJson(path.join(server, 'package.json')).version);
     assert.equal(manifest.entrypoint, 'files/home/.tauren/server/dist/main.js');

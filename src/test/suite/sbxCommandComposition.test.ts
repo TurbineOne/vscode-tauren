@@ -3,7 +3,7 @@ import { access, mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { composeSandboxCommand, type SandboxCommandConfiguration } from '../../sbx/commandComposition';
-import { defaultCommandProvider, type PiSbxCommandSpecV1 } from '../../sbx/commandProvider';
+import { type PiSbxCommandSpecV1 } from '../../sbx/commandProvider';
 
 suite('sbx command composition', () => {
   let root: string;
@@ -101,8 +101,12 @@ suite('sbx command composition', () => {
     await assert.rejects(access(storageRoot), { code: 'ENOENT' });
   });
 
-  test('composes the built-in default provider using Tauren defaults when provider omits name, workspaces, and session env', async () => {
-    const provider = defaultCommandProvider(kit);
+  test('composes a minimal provider spec using Tauren defaults when provider omits name, workspaces, and session env', async () => {
+    const provider = spec({
+      agent: kit,
+      workspaces: [],
+      options: { 'no-input': true }
+    });
     const expectedSessionDir = path.join(storageRoot, 'my-project', 'sessions');
     const composed = await composeSandboxCommand(provider, config);
     assert.strictEqual(composed.sandboxName, 'my-project');

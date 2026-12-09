@@ -16,19 +16,8 @@ function writeJson(file, value) {
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-/** Render only the image placeholder; preserve SBX credential Go templates. */
-function renderSandbox(template, image) {
-  if (typeof image !== 'string' || !/^\S+@sha256:[a-f0-9]{64}$/.test(image)) {
-    throw new Error('scripts/sbx-kit-config.json must pin piImageReference to an image SHA-256 digest.');
-  }
-  if (!template.includes('{{piImageReference}}')) {
-    throw new Error('Sandbox template is missing {{piImageReference}}.');
-  }
-  return template.replaceAll('{{piImageReference}}', JSON.stringify(image));
-}
-
 /**
- * Stage the server adapter and pinned sandbox descriptor, not a second Pi SDK.
+ * Stage the server mixin kit, not a second Pi SDK or standalone sandbox kit.
  * The packaged adapter resolves the sandbox's installed Pi public SDK via PATH.
  * Build in an isolated sibling directory, preserving prior output on errors.
  */
@@ -36,25 +25,19 @@ async function buildSandboxKit(root = path.resolve(__dirname, '..')) {
   const resources = path.join(root, 'resources');
   const project = path.join(root, 'sandbox-server');
   const outputDir = path.join(resources, 'generated-sbx-kit');
-  const sandboxDir = path.join(resources, 'generated-sbx-sandbox');
   const main = path.join(project, 'dist', 'main.js');
   if (!fs.existsSync(main)) {
     throw new Error('Missing sandbox-server/dist/main.js. Build sandbox-server before staging the kit.');
   }
   verifySandboxSdkVersion(root);
-  const { piImageReference } = readJson(path.join(root, 'scripts', 'sbx-kit-config.json'));
-  const sandboxSpec = renderSandbox(fs.readFileSync(path.join(resources, 'sbx-kit', 'sandbox.yaml'), 'utf8'), piImageReference);
   const serverPackage = readJson(path.join(project, 'package.json'));
   const extensionPackage = readJson(path.join(root, 'package.json'));
   const work = fs.mkdtempSync(path.join(resources, '.build-sandbox-kit-'));
   try {
     const kit = path.join(work, 'kit');
-    const sandbox = path.join(work, 'sandbox');
     const server = path.join(kit, 'files', 'home', '.tauren', 'server');
     fs.mkdirSync(server, { recursive: true });
-    fs.mkdirSync(sandbox, { recursive: true });
     fs.copyFileSync(path.join(resources, 'sbx-kit', 'mixin.yaml'), path.join(kit, 'spec.yaml'));
-    fs.writeFileSync(path.join(sandbox, 'spec.yaml'), sandboxSpec);
     // main.js reads ../package.json; retain the entrypoint's dist/ depth and
     // discard development scripts/dependencies rather than copying the project.
     const sdkVersion = readJson(path.join(project, 'node_modules/@earendil-works/pi-coding-agent/package.json')).version;
@@ -85,25 +68,21 @@ async function buildSandboxKit(root = path.resolve(__dirname, '..')) {
       serverVersion: serverPackage.version,
       piSdkVersion: sdkVersion,
       runtimeSource: 'sandbox-pi',
-      piImageReference,
       entrypoint: 'files/home/.tauren/server/dist/main.js'
     };
     writeJson(path.join(kit, 'build-manifest.json'), manifest);
-    // Destinations are fixed children of resources, never caller-supplied paths.
+    // Destination is a fixed child of resources, never a caller-supplied path.
     fs.rmSync(outputDir, { recursive: true, force: true });
-    fs.rmSync(sandboxDir, { recursive: true, force: true });
     fs.renameSync(kit, outputDir);
-    fs.renameSync(sandbox, sandboxDir);
-    return { outputDir, sandboxDir, manifest };
+    return { outputDir, manifest };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
 }
 
 if (require.main === module) {
-  buildSandboxKit().then(({ outputDir, sandboxDir }) => {
+  buildSandboxKit().then(({ outputDir }) => {
     console.log(`Sandbox kit: ${outputDir}`);
-    console.log(`Sandbox descriptor: ${path.join(sandboxDir, 'spec.yaml')}`);
   }).catch(error => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

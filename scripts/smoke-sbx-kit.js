@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Opt-in real-SBX gate for Tauren's standalone Pi sandbox kit and server mixin.
+// Opt-in real-SBX gate for Tauren's server mixin using a test-only Pi sandbox fixture.
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
@@ -53,7 +53,7 @@ function main() {
     ], 600_000);
     const actualPiVersion = ssh(name, ['pi', '--version']);
     assert.ok(piVersionsMatch(actualPiVersion, piVersion),
-      `Pi version mismatch: sandbox image contains ${JSON.stringify(actualPiVersion)}; extension SDK is ${JSON.stringify(piVersion)}. Stable versions must share major/minor (patch differences allowed); prereleases must match exactly. Update piImageReference to a compatible image digest.`);
+      `Pi version mismatch: sandbox image contains ${JSON.stringify(actualPiVersion)}; extension SDK is ${JSON.stringify(piVersion)}. Stable versions must share major/minor (patch differences allowed); prereleases must match exactly. Update scripts/fixtures/sbx-test-sandbox/spec.yaml to a compatible image digest.`);
     const report = JSON.parse(ssh(name, [
       'node', installationDirectory + '/installation-probe.mjs',
     ]));

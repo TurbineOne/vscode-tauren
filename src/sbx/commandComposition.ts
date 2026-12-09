@@ -17,7 +17,6 @@ import {
 export interface SandboxCommandConfiguration {
   workspace: string;
   serverMixinDirectory: string;
-  sandboxKitDirectory?: string;
   storageRoot?: string;
   homeDirectory?: string;
   /** Optional explicit sandbox name override (tauren.piSbx.sandboxName). Overrides options.name when defined. */
@@ -60,13 +59,13 @@ function validateExecutableAndSubcommand(command: string[]): string {
   return executable;
 }
 
-async function resolveAgentKit(rawAgent: string, mixin: string, sandboxKitDirectory?: string): Promise<string> {
+async function resolveAgentKit(rawAgent: string, mixin: string): Promise<string> {
   if (rawAgent.includes('${') || rawAgent.includes('@@@@') || rawAgent.startsWith('-')) {
     throw new Error('Provider kit must be literal, not a placeholder or flag');
   }
-  const agent = rawAgent === '@tauren/bundled-pi-kit'
-    ? await canonicalDirectory(sandboxKitDirectory ?? '', 'Bundled sandbox kit directory')
-    : (path.posix.isAbsolute(rawAgent) ? await canonicalDirectory(rawAgent, 'Agent kit directory') : rawAgent);
+  const agent = path.posix.isAbsolute(rawAgent)
+    ? await canonicalDirectory(rawAgent, 'Agent kit directory')
+    : rawAgent;
   if (path.posix.isAbsolute(agent) && agent === mixin) {
     throw new Error('Server mixin cannot be the main sandbox kit');
   }
@@ -258,7 +257,7 @@ export async function composeSandboxCommand(
 
   const workspace = await resolveExistingWorkspace(config.workspace);
   const mixin = await canonicalDirectory(config.serverMixinDirectory, 'Server mixin directory');
-  const agent = await resolveAgentKit(spec.agent, mixin, config.sandboxKitDirectory);
+  const agent = await resolveAgentKit(spec.agent, mixin);
   const sandboxName = resolveSandboxIdentity(workspace, spec.options.name, config.sandboxName);
   const { env, sessionDirectory } = await resolveSandboxEnvironment(spec.options.env, workspace, sandboxName, config);
   const kits = await resolveMixinKits(spec.options.kit, mixin);

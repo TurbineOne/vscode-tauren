@@ -1,0 +1,20 @@
+# Test-only pinned Pi sandbox descriptor for opt-in real-SBX verification.
+# Never packaged into the VSIX.
+schemaVersion: "2"
+kind: sandbox
+name: pi
+displayName: Tauren Pi Test Fixture
+description: Minimal pinned Pi sandbox descriptor for real-SBX tests
+
+sandbox:
+  image: "docker.io/sbx/pi-image@sha256:ab5a3fe3d3632bdca9046b4c5891fc7b8020cb285c54def7639bcf775f34f606"
+  entrypoint:
+    - pi
+
+setup:
+  # Pi is baked into the image. Configure npm only; do not install latest Pi.
+  # Guard empty proxy values because npm rejects them as invalid URLs.
+  install:
+    - command: 'if [ -n "${HTTP_PROXY:-}" ]; then npm config set proxy="$HTTP_PROXY" https-proxy="${HTTPS_PROXY:-$HTTP_PROXY}"; fi'
+      user: "1000"
+      description: Configure npm to use the sandbox proxy

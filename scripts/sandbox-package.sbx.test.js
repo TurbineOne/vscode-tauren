@@ -53,8 +53,11 @@ test('packaged Tauren backend on real Docker Sandboxes', { timeout: 1_800_000 },
     await run('unzip', ['-q', archive, '-d', directory]);
     const extension = path.join(directory, 'extension');
     for (const file of ['out/sbx/sbxClient.js', 'resources/generated-sbx-kit/spec.yaml',
-      'resources/generated-sbx-kit/files/home/.tauren/server/dist/main.js', 'resources/generated-sbx-sandbox/spec.yaml']) {
+      'resources/generated-sbx-kit/files/home/.tauren/server/dist/main.js']) {
       assert((await fs.stat(path.join(extension, file))).isFile(), `Missing VSIX file: ${file}`);
+    }
+    for (const absent of ['resources/generated-sbx-sandbox', 'resources/pi-sdk-runtime']) {
+      await assert.rejects(fs.stat(path.join(extension, absent)), { code: 'ENOENT' }, `Unexpected VSIX directory: ${absent}`);
     }
     const { exercisePackagedSandbox } = require('./test-helpers/packaged-sbx-scenarios');
     await exercisePackagedSandbox({ extension, run, sbx, ssh, t });

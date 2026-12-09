@@ -313,22 +313,7 @@ export async function runCommandProvider(configuration: CommandProviderConfigura
 }
 
 /** Resolve the stable installed resource layout without importing VS Code. */
-export function packagedSandboxKits(extensionDirectory: string): { sandboxKitDirectory: string; serverMixinDirectory: string } {
+export function packagedSandboxKits(extensionDirectory: string): { serverMixinDirectory: string } {
   if (!path.posix.isAbsolute(extensionDirectory) || extensionDirectory.includes('\0')) throw new Error('Extension directory must be absolute');
-  return { sandboxKitDirectory: path.join(extensionDirectory, 'resources/generated-sbx-sandbox'),
-    serverMixinDirectory: path.join(extensionDirectory, 'resources/generated-sbx-kit') };
-}
-
-/** Built-in provider selects the packaged default Pi sandbox kit. Composition
- * adds the independent server mixin and Tauren-owned defaults when omitted.
- */
-export function defaultCommandProvider(sandboxKitDirectory: string): PiSbxCommandSpecV1 {
-  if (!sandboxKitDirectory.startsWith('/') || sandboxKitDirectory.includes('\0')) throw new Error('Default sandbox kit path must be absolute');
-  return {
-    version: 1,
-    command: ['sbx', 'create'],
-    agent: sandboxKitDirectory,
-    workspaces: [],
-    options: { 'no-input': true }
-  };
+  return { serverMixinDirectory: path.join(extensionDirectory, 'resources/generated-sbx-kit') };
 }

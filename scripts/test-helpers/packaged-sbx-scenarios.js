@@ -68,7 +68,7 @@ async function exercisePackagedSandbox({ extension, run, sbx, ssh, t }) {
   const { SbxClient } = require(path.join(extension, 'out/sbx/sbxClient.js'));
   const { SBX_READINESS_COMMAND } = require(path.join(extension, 'out/sbx/lifecycle.js'));
   assert(typeof SBX_READINESS_COMMAND === 'string' && SBX_READINESS_COMMAND, 'The VSIX must include the lifecycle readiness command used by this test.');
-  const mainKit = path.join(extension, 'resources/generated-sbx-sandbox');
+  const mainKit = await fs.realpath(path.join(fixtures, 'sbx-test-sandbox'));
   const serverKit = path.join(extension, 'resources/generated-sbx-kit');
   const manifest = await readJson(path.join(serverKit, 'build-manifest.json'));
   const serverHash = createHash('sha256').update(await fs.readFile(path.join(serverKit, manifest.entrypoint))).digest('hex');
@@ -88,8 +88,8 @@ async function exercisePackagedSandbox({ extension, run, sbx, ssh, t }) {
     const extraMarker = randomUUID();
     await fs.cp(mainKit, externalKit, { recursive: true });
     const spec = await fs.readFile(path.join(externalKit, 'spec.yaml'), 'utf8');
-    assert.match(spec, /^displayName: Tauren Pi$/m);
-    await fs.writeFile(path.join(externalKit, 'spec.yaml'), spec.replace(/^displayName: Tauren Pi$/m, 'displayName: Packaged provider test Pi'));
+    assert.match(spec, /^displayName: Tauren Pi Test Fixture$/m);
+    await fs.writeFile(path.join(externalKit, 'spec.yaml'), spec.replace(/^displayName: Tauren Pi Test Fixture$/m, 'displayName: Packaged provider test Pi'));
     await fs.mkdir(path.join(extraMixin, 'files/home'), { recursive: true });
     await fs.writeFile(path.join(extraMixin, 'spec.yaml'), 'schemaVersion: "2"\nkind: mixin\nname: packaged-provider-test\nrequires:\n  agent: pi\n');
     await fs.writeFile(path.join(extraMixin, 'files/home/.tauren-packaged-provider-test'), extraMarker);
