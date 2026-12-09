@@ -16,7 +16,12 @@ function sdkVersionsCompatible(left, right) {
 function verifySandboxSdkVersion(root = path.resolve(__dirname, '..')) {
   const read = relative => JSON.parse(fs.readFileSync(path.join(root, relative), 'utf8'));
   const name = '@earendil-works/pi-coding-agent';
-  const extension = read('package-lock.json').packages[`node_modules/${name}`].version;
+  const sharedManifest = read('shared/package.json').devDependencies[name];
+  const sharedLock = read('shared/package-lock.json');
+  const sharedResolved = sharedLock.packages[`node_modules/${name}`].version;
+  if (sharedManifest !== sharedResolved || sharedLock.packages[''].devDependencies[name] !== sharedManifest) {
+    throw new Error('Shared SDK manifest/lock mismatch: pin an exact release and regenerate shared/package-lock.json.');
+  }
   const manifest = read('sandbox-server/package.json').dependencies[name];
   const lock = read('sandbox-server/package-lock.json');
   const resolved = lock.packages[`node_modules/${name}`].version;
@@ -24,8 +29,8 @@ function verifySandboxSdkVersion(root = path.resolve(__dirname, '..')) {
   if (manifest !== resolved || lock.packages[''].dependencies[name] !== manifest) {
     throw new Error('Sandbox SDK manifest/lock mismatch: pin an exact release and regenerate sandbox-server/package-lock.json.');
   }
-  if (!sdkVersionsCompatible(extension, resolved)) {
-    throw new Error(`Sandbox SDK ${resolved} is incompatible with extension SDK ${extension}; stable major/minor versions must match.`);
+  if (!sdkVersionsCompatible(sharedResolved, resolved)) {
+    throw new Error(`Sandbox SDK ${resolved} is incompatible with shared SDK ${sharedResolved}; stable major/minor versions must match.`);
   }
   const installed = path.join(root, `sandbox-server/node_modules/${name}/package.json`);
   if (fs.existsSync(installed) && JSON.parse(fs.readFileSync(installed, 'utf8')).version !== resolved) {

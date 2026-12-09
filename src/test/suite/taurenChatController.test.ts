@@ -90,23 +90,6 @@ suite('TaurenChatController', () => {
     harness.controller.dispose();
   });
 
-  test('webview ready rejects missing workspace cwd when workspace mutation guard is enabled', async () => {
-    const harness = createControllerHarness([new FakePiClient()], {
-      cwd: undefined,
-      getRejectEditWriteOutsideWorkspace: () => true
-    });
-
-    await harness.controller.handleWebviewMessage({ type: 'ready' });
-    await flushPromises();
-
-    assert.strictEqual(harness.createCalls, 0);
-    assert.match(harness.notifications[0]?.message ?? '', /rejectEditWriteOutsideWorkspace is enabled/);
-    assert.deepStrictEqual(lastState(harness).messages, [
-      { role: 'system', text: 'Tauren cannot start Pi engine because no workspace folder is available while tauren.rejectEditWriteOutsideWorkspace is enabled. Open a project folder and try again.', error: true }
-    ]);
-    harness.controller.dispose();
-  });
-
   test('workspace change restarts after home cwd fallback', async () => {
     let cwd: string | undefined;
     const homeClient = new FakePiClient();
@@ -1729,7 +1712,7 @@ suite('TaurenChatController', () => {
     harness.controller.dispose();
   });
 
-  test('changelog slash command shows Pi and Tauren changelogs without prompting Pi', async () => {
+  test('changelog slash command shows Tauren changelog without prompting Pi', async () => {
     const client = new FakePiClient();
     const harness = createControllerHarness([client]);
 
@@ -1740,14 +1723,7 @@ suite('TaurenChatController', () => {
     assert.strictEqual(lastState(harness).messages.length, 1);
     const message = lastState(harness).messages[0];
     assert.strictEqual(message.role, 'system');
-    assert.match(message.text, /^# Pi Changelog\n\n## \[/);
-    assert.doesNotMatch(message.text, /# Pi Changelog[\s\S]*## \[?Unreleased\]?/);
-    const oldestPiIndex = message.text.indexOf('## [0.10.0]');
-    const newestPiIndex = message.text.indexOf('## [0.75.5]');
-    assert.notStrictEqual(oldestPiIndex, -1);
-    assert.notStrictEqual(newestPiIndex, -1);
-    assert.ok(oldestPiIndex < newestPiIndex);
-    assert.match(message.text, /\n\n---\n\n# Tauren Changelog\n\n## \[1\.0\.0\]/);
+    assert.match(message.text, /^# Tauren Changelog\n\n## \[1\.0\.0\]/);
     assert.ok(message.text.indexOf('## [1.0.0]') < message.text.indexOf('## [1.3.0]'));
     assert.doesNotMatch(message.text, /# Tauren Changelog[\s\S]*## \[?Unreleased\]?/);
     harness.controller.dispose();
@@ -3527,7 +3503,6 @@ type ControllerHarnessOptions = {
   showSessionChanges?: (sessionPath: string, displayName: string) => Promise<void>;
   getReadyScript?: () => string | undefined;
   getReadyScriptEnabled?: () => boolean;
-  getRejectEditWriteOutsideWorkspace?: () => boolean;
   getHotkeysMarkdown?: () => string;
   isActiveSession?: () => boolean;
   runReadyScript?: TaurenChatControllerOptions['runReadyScript'];
@@ -3576,7 +3551,6 @@ function createControllerHarness(
     showSessionChanges: options.showSessionChanges,
     getReadyScript: options.getReadyScript,
     getReadyScriptEnabled: options.getReadyScriptEnabled,
-    getRejectEditWriteOutsideWorkspace: options.getRejectEditWriteOutsideWorkspace,
     getHotkeysMarkdown: options.getHotkeysMarkdown,
     isActiveSession: options.isActiveSession,
     runReadyScript: options.runReadyScript,

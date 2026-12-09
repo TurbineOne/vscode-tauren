@@ -1,6 +1,10 @@
 import * as assert from 'assert';
-import type { MessageRenderOptions, MessageRenderer, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { PiSdkRenderer } from '@tauren/shared/rendering/piSdkRendering';
+
+type RenderRuntime = Parameters<PiSdkRenderer['enrichEvent']>[0];
+type ToolDefinitionLike = NonNullable<ReturnType<NonNullable<NonNullable<RenderRuntime['session']['extensionRunner']>['getToolDefinition']>>>;
+type MessageRendererLike = NonNullable<ReturnType<NonNullable<NonNullable<RenderRuntime['session']['extensionRunner']>['getMessageRenderer']>>>;
+type MessageRenderOptionsLike = Parameters<MessageRendererLike>[1];
 
 suite('PiSdkRenderer', () => {
   test('renders completed extension tool results with collapsed and expanded bodies', () => {
@@ -84,16 +88,16 @@ suite('PiSdkRenderer', () => {
   });
 
   test('renders extension custom messages with Tauren host options', () => {
-    const calls: MessageRenderOptions[] = [];
+    const calls: MessageRenderOptionsLike[] = [];
     const renderer = new PiSdkRenderer(() => false);
     const runtime = createRuntime({
-      messageRenderer: ((_message: unknown, options: MessageRenderOptions) => {
+      messageRenderer: ((_message: unknown, options: MessageRenderOptionsLike) => {
         calls.push(options);
         return {
           invalidate: () => undefined,
           render: () => [options.expanded ? 'expanded message' : 'collapsed message']
         };
-      }) as unknown as MessageRenderer
+      }) as unknown as MessageRendererLike
     });
 
     assert.deepStrictEqual(renderer.renderCustomMessage(runtime, {
@@ -115,7 +119,7 @@ suite('PiSdkRenderer', () => {
   });
 
   test('supplies host options and unknown duration to tool renderers', () => {
-    const contexts: Parameters<NonNullable<ToolDefinition['renderResult']>>[3][] = [];
+    const contexts: Parameters<NonNullable<ToolDefinitionLike['renderResult']>>[3][] = [];
     const renderer = new PiSdkRenderer(() => false);
     const runtime = createRuntime({
       toolDefinition: {
@@ -140,14 +144,14 @@ suite('PiSdkRenderer', () => {
 });
 
 function createRuntime(options: {
-  toolDefinition?: Partial<ToolDefinition>;
-  messageRenderer?: MessageRenderer;
-}) {
+  toolDefinition?: Partial<ToolDefinitionLike>;
+  messageRenderer?: MessageRendererLike;
+}): RenderRuntime {
   return {
     cwd: '/workspace',
     session: {
       extensionRunner: {
-        getToolDefinition: () => options.toolDefinition as ToolDefinition | undefined,
+        getToolDefinition: () => options.toolDefinition as ToolDefinitionLike | undefined,
         getMessageRenderer: () => options.messageRenderer
       }
     }

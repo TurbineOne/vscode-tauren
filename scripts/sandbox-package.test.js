@@ -207,8 +207,6 @@ test('actual VSIX server uses an independently provisioned Pi harness outside th
       import { createRequire } from 'node:module';
       import { createHighlighter } from 'shiki';
       const require = createRequire(import.meta.url);
-      const sdk = await require('./out/sdk/piSdkLoader.js').loadPiSdk();
-      assert.equal(typeof sdk.createAgentSessionRuntime, 'function');
       assert.equal(typeof require('@tauren/shared/sbx/protocol').createProtocolConnection, 'function');
       await import('vscode-shiki-bridge/internals');
       const highlighter = await createHighlighter({ langs: ['typescript'], themes: ['dark-plus'] });
@@ -232,11 +230,11 @@ test('actual VSIX server uses an independently provisioned Pi harness outside th
     assert(!fs.existsSync(path.join(server, 'pi-sdk-runtime')), 'Server must not ship a second Pi runtime');
     assert(!payloadFiles.some(file => /(?:^|\/)node_modules\/|(?:^|\/)sdk\/|^dist\/index\.js$|piSdkBundle|export-html/.test(file)),
       'Server must contain only its own bundles, not an SDK, peer shims, or SDK assets');
-    const rootPi = readJson(path.join(root, 'package-lock.json')).packages['node_modules/@earendil-works/pi-coding-agent'].version;
+    const sharedPi = readJson(path.join(root, 'shared/package-lock.json')).packages['node_modules/@earendil-works/pi-coding-agent'].version;
     const expectedPi = readJson(path.join(root, 'sandbox-server/package-lock.json')).packages['node_modules/@earendil-works/pi-coding-agent'].version;
-    assert(require('./verify-sandbox-sdk-version').sdkVersionsCompatible(rootPi, expectedPi));
+    assert(require('./verify-sandbox-sdk-version').sdkVersionsCompatible(sharedPi, expectedPi));
     assert.equal(readJson(path.join(server, 'package.json')).sandboxPiSdkVersion, expectedPi);
-    assert.equal(readJson(path.join(extension, 'resources/pi-sdk-runtime/package.json')).version, rootPi);
+    assert(!fs.existsSync(path.join(extension, 'resources/pi-sdk-runtime')), 'Extension must not ship in-process Pi SDK runtime');
     assert.equal(readJson(path.join(extension, 'package.json')).version, readJson(path.join(root, 'package.json')).version);
     const image = readJson(path.join(root, 'scripts/sbx-kit-config.json')).piImageReference;
     const descriptor = fs.readFileSync(path.join(extension, 'resources/generated-sbx-sandbox/spec.yaml'), 'utf8');

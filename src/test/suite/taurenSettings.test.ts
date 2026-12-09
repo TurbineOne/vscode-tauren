@@ -6,7 +6,6 @@ import path from 'node:path';
 import { createConfiguredAgentClient } from '../../taurenChatViewProvider';
 import { resolveSbxWorkspace } from '../../sbx/extensionClient';
 import { SbxClient } from '../../sbx/sbxClient';
-import { PiSdkClient } from '../../sdk/piSdkClient';
 import { createCancellingExtensionUi } from '../../extensionUi/types';
 import { affectsAnyTaurenExtensionSetting, affectsAnyTaurenSetting, getBackendSetting, getSbxSettings, getTaurenSettingValues } from '../../settings/taurenSettings';
 import { settingDefinitions } from '../../settings/settingsRegistry';
@@ -16,21 +15,19 @@ suite('Tauren settings', () => {
     const root = path.resolve(__dirname, '../../..');
     const dependencies = {
       extensionUi: createCancellingExtensionUi(() => {}), showNotification: () => {},
-      getRejectEditWriteOutsideWorkspace: () => false, onExtensionLoadError: () => {},
+      onExtensionLoadError: () => {},
       sbx: { extensionDirectory: root, workspace: root, onDiagnostic: () => {} }
     };
-    for (const [backend, Client] of [['pi', PiSdkClient], ['sbx', SbxClient]] as const) {
-      await withGlobalSettings({ backend }, () => {
-        const first = createConfiguredAgentClient({}, dependencies);
-        const second = createConfiguredAgentClient({}, dependencies);
-        try {
-          assert.ok(first instanceof Client);
-          assert.ok(second instanceof Client);
-          assert.notStrictEqual(first, second);
-          assert.strictEqual(first.isRunning(), false);
-        } finally { first.dispose(); second.dispose(); }
-      });
-    }
+    await withGlobalSettings({ backend: 'sbx' }, () => {
+      const first = createConfiguredAgentClient({}, dependencies);
+      const second = createConfiguredAgentClient({}, dependencies);
+      try {
+        assert.ok(first instanceof SbxClient);
+        assert.ok(second instanceof SbxClient);
+        assert.notStrictEqual(first, second);
+        assert.strictEqual(first.isRunning(), false);
+      } finally { first.dispose(); second.dispose(); }
+    });
   });
 
   test('uses the SBX defaults without an explicit provider or name', async () => {

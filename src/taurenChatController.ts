@@ -1580,10 +1580,7 @@ export class TaurenChatController {
   }
 
   private getPiStartupCwdState(): PiStartupCwdState {
-    return getPiStartupCwdState(
-      this.options.getCwd?.(),
-      Boolean(this.options.getRejectEditWriteOutsideWorkspace?.())
-    );
+    return getPiStartupCwdState(this.options.getCwd?.());
   }
 
   private addWorkspaceWaitingNotice(warn: boolean): void {

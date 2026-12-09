@@ -17,7 +17,6 @@ export type TaurenSettingId =
   | 'tauren.blockHttpsImages'
   | 'tauren.confirmSessionDeletion'
   | 'tauren.restrictFileReferencesToWorkspace'
-  | 'tauren.rejectEditWriteOutsideWorkspace'
   | 'tauren.review.perChangeDiffEnabled'
   | 'tauren.debugPerformance'
   | 'tauren.readyScript'
@@ -614,18 +613,6 @@ export const settingDefinitions = [
     control: 'toggle',
     defaultValue: true,
     helper: 'Turn this off to allow Tauren sidebar links to open absolute local files outside the workspace.',
-    liveBehavior: 'immediate',
-    danger: true
-  },
-  {
-    id: 'tauren.rejectEditWriteOutsideWorkspace',
-    owner: 'tauren',
-    section: 'workspaceSafety',
-    label: 'Reject external edits',
-    description: 'Reject Pi edit/write mutations outside the active workspace folder.',
-    control: 'toggle',
-    defaultValue: false,
-    helper: 'This guardrail does not restrict bash commands.',
     liveBehavior: 'immediate',
     danger: true
   },

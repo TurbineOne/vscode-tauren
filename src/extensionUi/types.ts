@@ -9,27 +9,56 @@
  *
  * @packageDocumentation
  */
-import type { ExtensionUIContext, ExtensionUIDialogOptions, ExtensionWidgetOptions, TerminalInputHandler } from '@earendil-works/pi-coding-agent';
+import type { CustomUiComponent } from '@tauren/shared/extensionUi/facades';
 
 export type MaybePromise<T> = T | PromiseLike<T>;
 
-type SdkExtensionCustomUiFactory = Parameters<ExtensionUIContext['custom']>[0];
-type SdkExtensionCustomUiFactoryArgs = Parameters<SdkExtensionCustomUiFactory>;
-type SdkExtensionFooterFactory = NonNullable<Parameters<ExtensionUIContext['setFooter']>[0]>;
+export type ExtensionUIDialogOptions = {
+  signal?: AbortSignal;
+  timeout?: number;
+};
+
+export type TerminalInputHandler = (
+  data: string
+) => { consume?: boolean; data?: string } | undefined | void;
+
+export type ReadonlyFooterDataProvider = {
+  getGitBranch(): string | null;
+  getExtensionStatuses(): ReadonlyMap<string, string>;
+  getAvailableProviderCount(): number;
+  onBranchChange(callback: () => void): () => void;
+};
 
 export type ExtensionCustomUiFactory<T> = (
-  tui: SdkExtensionCustomUiFactoryArgs[0],
-  theme: SdkExtensionCustomUiFactoryArgs[1],
-  keybindings: SdkExtensionCustomUiFactoryArgs[2],
+  tui: unknown,
+  theme: unknown,
+  keybindings: unknown,
   done: (result: T) => void
-) => ReturnType<SdkExtensionCustomUiFactory>;
-export type ExtensionCustomUiOptions = Parameters<ExtensionUIContext['custom']>[1];
-export type ExtensionWidgetPlacement = NonNullable<ExtensionWidgetOptions['placement']>;
+) => MaybePromise<CustomUiComponent>;
+
+export type ExtensionCustomUiOptions = {
+  overlay?: boolean;
+  overlayOptions?: unknown;
+  onHandle?: (handle: {
+    setHidden(hidden: boolean): void;
+    hide(): void;
+    isHidden(): boolean;
+    focus(): void;
+    unfocus(): void;
+    isFocused(): boolean;
+  }) => void;
+};
+
+export type ExtensionWidgetPlacement = 'aboveEditor' | 'belowEditor';
 export type ExtensionWidgetContent =
   | string[]
-  | ((tui: SdkExtensionCustomUiFactoryArgs[0], theme: SdkExtensionCustomUiFactoryArgs[1]) => { render(width: number): string[]; invalidate(): void; dispose?(): void; focused?: boolean });
-export type ExtensionWidgetSetOptions = Pick<ExtensionWidgetOptions, 'placement'>;
-export type ExtensionFooterFactory = SdkExtensionFooterFactory;
+  | ((tui: unknown, theme: unknown) => { render(width: number): string[]; invalidate(): void; dispose?(): void; focused?: boolean });
+export type ExtensionWidgetSetOptions = { placement?: ExtensionWidgetPlacement };
+export type ExtensionFooterFactory = (
+  tui: unknown,
+  theme: unknown,
+  footerData: ReadonlyFooterDataProvider
+) => CustomUiComponent & { dispose?(): void };
 
 export type ExtensionEditorHostMessage =
   | { type: 'extensionEditorShow'; id: string; title: string; prefill: string }

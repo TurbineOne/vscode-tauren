@@ -91,7 +91,6 @@ suite('SBX session discovery', () => {
     const original = process.env.PI_CODING_AGENT_SESSION_DIR;
     process.env.PI_CODING_AGENT_SESSION_DIR = join(root, 'local');
     try {
-      assert.deepStrictEqual((await listAgentSessions({ backend: 'pi' })).map((session) => session.path), [localFile]);
       assert.strictEqual((await traceOrigin(originInputs))?.sessionPath, localFile);
       for (const invalidScope of [
         { sbxSessionStore: undefined },

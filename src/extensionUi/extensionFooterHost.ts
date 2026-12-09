@@ -1,5 +1,4 @@
 import { execFile } from 'node:child_process';
-import type { ReadonlyFooterDataProvider } from '@earendil-works/pi-coding-agent';
 import {
   createTuiFacade,
   taurenTheme,
@@ -7,7 +6,7 @@ import {
   type CustomUiTerminal
 } from './customUiHost';
 import { defaultCellDimensions } from '@tauren/shared/rendering/renderContent';
-import type { ExtensionFooterFactory } from './types';
+import type { ExtensionFooterFactory, ReadonlyFooterDataProvider } from './types';
 import { clampInteger, clampPositiveNumber } from './dimensions';
 
 export type ExtensionFooterEntry = {

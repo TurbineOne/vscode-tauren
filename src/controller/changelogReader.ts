@@ -5,18 +5,12 @@ const changelogTitlePattern = /^#\s+Changelog\s*\n+/i;
 
 export async function readCombinedChangelog(): Promise<string> {
   const extensionRoot = path.resolve(__dirname, '..', '..');
-  const [piChangelog, taurenChangelog] = await Promise.all([
-    readChangelog('Pi', [path.join(extensionRoot, 'resources', 'pi-sdk-runtime', 'CHANGELOG.md')]),
-    readChangelog('Tauren', [
-      path.join(extensionRoot, 'CHANGELOG.md'),
-      path.join(extensionRoot, 'changelog.md')
-    ])
+  const taurenChangelog = await readChangelog('Tauren', [
+    path.join(extensionRoot, 'CHANGELOG.md'),
+    path.join(extensionRoot, 'changelog.md')
   ]);
 
   return [
-    '# Pi Changelog',
-    reverseChangelogSections(stripUnreleasedSection(normalizeChangelog(piChangelog))),
-    '---',
     '# Tauren Changelog',
     reverseChangelogSections(stripUnreleasedSection(normalizeChangelog(taurenChangelog)))
   ].join('\n\n');

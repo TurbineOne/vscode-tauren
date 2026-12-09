@@ -23,12 +23,17 @@ test('version guard detects manifest, lockfile, and installed dependency drift',
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(value));
   };
+  const sharedLock = version => ({ packages: { '': { devDependencies: { [name]: version } }, [`node_modules/${name}`]: { version } } });
   const serverLock = version => ({ packages: { '': { dependencies: { [name]: version } }, [`node_modules/${name}`]: { version } } });
   try {
-    write('package-lock.json', { packages: { [`node_modules/${name}`]: { version: '1.5.1' } } });
+    write('shared/package.json', { devDependencies: { [name]: '1.5.1' } });
+    write('shared/package-lock.json', sharedLock('1.5.1'));
     write('sandbox-server/package.json', { dependencies: { [name]: '1.5.0' } });
     write('sandbox-server/package-lock.json', serverLock('1.5.0'));
     verifySandboxSdkVersion(root);
+    write('shared/package-lock.json', sharedLock('1.6.0'));
+    assert.throws(() => verifySandboxSdkVersion(root), /Shared SDK manifest\/lock mismatch/);
+    write('shared/package-lock.json', sharedLock('1.5.1'));
     write('sandbox-server/package-lock.json', serverLock('1.6.0'));
     assert.throws(() => verifySandboxSdkVersion(root), /manifest\/lock mismatch/);
     write('sandbox-server/package.json', { dependencies: { [name]: '1.6.0' } });

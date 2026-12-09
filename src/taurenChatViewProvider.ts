@@ -17,7 +17,6 @@ import { getErrorMessage } from './controller/errors';
 import type { WebviewLane, WebviewMessage, WebviewPerfEvent, WebviewScrollCommand, WebviewSessionItem, WebviewStartupResourceSection, WebviewStateMessage } from './webviewProtocol/types';
 import { type AgentClientFactory, type AgentClient } from './agent/clientTypes';
 import type { AgentClientOptions } from './agent/types';
-import { PiSdkClient } from './sdk/piSdkClient';
 import { createSbxExtensionClient, resolveSbxWorkspace } from './sbx/extensionClient';
 import { listAgentSessions } from './sessions/agentSessionList';
 import { discoverSbxSessionFiles } from './sessions/piSessionList';
@@ -71,7 +70,6 @@ import {
   getPerChangeDiffReviewEnabledSetting,
   getReadyScriptEnabledSetting,
   getReadyScriptSetting,
-  getRejectEditWriteOutsideWorkspaceSetting,
   getRestrictFileReferencesToWorkspaceSetting,
   getShowWelcomeSetting,
   getTaurenSettingValues,
@@ -99,7 +97,6 @@ const sessionMetadataCacheFileName = 'sessionMetadataCache.json';
 type ConfiguredAgentClientDependencies = {
   extensionUi: ExtensionUi;
   showNotification: (message: string, notifyType: string) => void;
-  getRejectEditWriteOutsideWorkspace: () => boolean;
   onExtensionLoadError: (path: string, error: string) => void;
   sbx?: { extensionDirectory: string; workspace?: string; onDiagnostic: (message: string) => void };
 };
@@ -118,20 +115,13 @@ export function createConfiguredAgentClient(
   options: AgentClientOptions,
   dependencies: ConfiguredAgentClientDependencies
 ): AgentClient {
-  const backend = getBackendSetting();
-  if (backend === 'sbx') {
-    if (!dependencies.sbx) throw new Error('Docker Sandboxes is not configured for this client.');
-    return createSbxExtensionClient({ ...options, extensionUi: options.extensionUi ?? dependencies.extensionUi },
-      dependencies.sbx.extensionDirectory, dependencies.sbx.workspace, dependencies.sbx.onDiagnostic);
-  }
-
-  return new PiSdkClient({
-    ...options,
-    extensionUi: options.extensionUi ?? dependencies.extensionUi,
-    showNotification: dependencies.showNotification,
-    rejectEditWriteOutsideWorkspace: dependencies.getRejectEditWriteOutsideWorkspace,
-    onExtensionLoadError: dependencies.onExtensionLoadError
-  });
+  if (!dependencies.sbx) throw new Error('Docker Sandboxes is not configured for this client.');
+  return createSbxExtensionClient(
+    { ...options, extensionUi: options.extensionUi ?? dependencies.extensionUi },
+    dependencies.sbx.extensionDirectory,
+    dependencies.sbx.workspace,
+    dependencies.sbx.onDiagnostic
+  );
 }
 
 function isNonTrashDeleteError(error: unknown): boolean {
@@ -255,7 +245,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     const configuredCreateClient = createClient ?? ((options: AgentClientOptions) => createConfiguredAgentClient(options, {
       extensionUi,
       showNotification: (message, notifyType) => this.showNotification(message, notifyType),
-      getRejectEditWriteOutsideWorkspace: () => getRejectEditWriteOutsideWorkspaceSetting(),
       onExtensionLoadError: (path, error) => this.writeExtensionLoadError(path, error),
       sbx: { extensionDirectory: this.extensionUri.fsPath, workspace: this.workspaceCwdProvider(),
         onDiagnostic: message => this.writeSandboxDiagnostic(message) }
@@ -270,7 +259,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       getCustomUiTheme: () => getCustomUiThemeSetting(),
       getReadyScript: () => getReadyScriptSetting(),
       getReadyScriptEnabled: () => getReadyScriptEnabledSetting(),
-      getRejectEditWriteOutsideWorkspace: () => getRejectEditWriteOutsideWorkspaceSetting(),
       getHotkeysMarkdown: () => buildTaurenHotkeysMarkdown(this.extensionUri.fsPath),
       getTaurenSettingValues: () => getTaurenSettingValues(this.globalState),
       updateTaurenSetting: (id, value) => this.updateTaurenSetting(id, value),
@@ -334,7 +322,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       voiceController: this.voiceController
     });
 
-    const initialWorkspaceState = getPiStartupCwdState(this.workspaceCwdProvider(), getRejectEditWriteOutsideWorkspaceSetting());
+    const initialWorkspaceState = getPiStartupCwdState(this.workspaceCwdProvider());
     this.lastWorkspaceCwd = initialWorkspaceState.status === 'ready' ? initialWorkspaceState.cwd : undefined;
 
     this.setSidebarFocusContext(false);
@@ -390,10 +378,6 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
           || event.affectsConfiguration('tauren.voice.handsFreeSilenceSeconds')
           || event.affectsConfiguration('tauren.voice.transcriptAction')) {
           void this.voiceController.handleConfigurationChange(event).finally(() => this.postVoiceState());
-        }
-
-        if (event.affectsConfiguration('tauren.rejectEditWriteOutsideWorkspace')) {
-          this.handleWorkspaceFoldersChanged();
         }
 
         if (event.affectsConfiguration('tauren.review.perChangeDiffEnabled')) {
@@ -859,7 +843,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   private async requestFileSuggestions(message: Extract<WebviewMessage, { type: 'requestFileSuggestions' }>): Promise<void> {
-    const startupState = getPiStartupCwdState(this.workspaceCwdProvider(), getRejectEditWriteOutsideWorkspaceSetting());
+    const startupState = getPiStartupCwdState(this.workspaceCwdProvider());
     const items = await getAtFileSuggestions({
       cwd: startupState.status === 'ready' ? startupState.cwd : undefined,
       prefix: message.prefix
@@ -1792,7 +1776,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   private refreshLiveMetadata(): void {
-    const startupState = getPiStartupCwdState(this.workspaceCwdProvider(), getRejectEditWriteOutsideWorkspaceSetting());
+    const startupState = getPiStartupCwdState(this.workspaceCwdProvider());
 
     if (startupState.status === 'ready') {
       this.lastWorkspaceCwd ??= startupState.cwd;
@@ -1802,7 +1786,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   private restartBackendForConfigurationChange(): void {
-    const startupState = getPiStartupCwdState(this.workspaceCwdProvider(), getRejectEditWriteOutsideWorkspaceSetting());
+    const startupState = getPiStartupCwdState(this.workspaceCwdProvider());
 
     if (startupState.status === 'ready') {
       this.lastWorkspaceCwd = startupState.cwd;
@@ -1822,7 +1806,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       };
     }
 
-    const startupState = getPiStartupCwdState(this.workspaceCwdProvider(), getRejectEditWriteOutsideWorkspaceSetting());
+    const startupState = getPiStartupCwdState(this.workspaceCwdProvider());
 
     if (startupState.status === 'blocked') {
       this.lastWorkspaceCwd = undefined;

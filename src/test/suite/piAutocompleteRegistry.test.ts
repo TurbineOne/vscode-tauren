@@ -2,9 +2,9 @@ import * as assert from 'assert';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { AutocompleteProviderFactory } from '@earendil-works/pi-coding-agent';
 import { PiAutocompleteRegistry } from '@tauren/shared/completion/piAutocompleteRegistry';
-import { createSdkExtensionUiContext } from '../../sdk/extensionUiBridge';
+
+type AutocompleteProviderFactory = Parameters<PiAutocompleteRegistry['add']>[0];
 
 suite('Pi autocomplete registry', () => {
   test('later providers wrap earlier providers and can delegate to the base provider', async () => {
@@ -95,37 +95,6 @@ suite('Pi autocomplete registry', () => {
 
     assert.ok(result.items.some((item) => item.value === '@closed-file.ts'));
     assert.deepStrictEqual(applied, { id: 'one', revision: 1, text: '@closed-file.ts ', selectionStart: 16, selectionEnd: 16 });
-  });
-
-  test('registers a Pi-style open-file provider through the SDK UI bridge', async () => {
-    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'tauren-autocomplete-'));
-    await fs.writeFile(path.join(cwd, 'closed-file.ts'), '');
-    const registry = new PiAutocompleteRegistry();
-    const ui = createSdkExtensionUiContext(undefined, { autocompleteRegistry: registry });
-    ui.addAutocompleteProvider(((current) => ({
-      ...current,
-      triggerCharacters: ['@'],
-      async getSuggestions(lines, line, col, options) {
-        const delegated = await current.getSuggestions(lines, line, col, options);
-        if (!(lines[line] ?? '').slice(0, col).startsWith('@')) {
-          return delegated;
-        }
-        const open = { value: '@open-file.ts', label: 'open-file.ts' };
-        return delegated ? { ...delegated, items: [open, ...delegated.items.filter((item) => item.value !== open.value)] } : { prefix: '@', items: [open] };
-      },
-      applyCompletion(lines, line, col, item, prefix) {
-        return current.applyCompletion(lines, line, col, item, prefix);
-      },
-      shouldTriggerFileCompletion(lines, line, col) {
-        return current.shouldTriggerFileCompletion?.(lines, line, col) ?? true;
-      }
-    })) as AutocompleteProviderFactory);
-
-    const result = await registry.complete({ id: 'fixture', revision: 1, text: '@file', selectionStart: 5, selectionEnd: 5 }, cwd, new AbortController().signal);
-
-    assert.strictEqual(result.items[0]?.value, '@open-file.ts');
-    assert.ok(result.items.some((item) => item.value === '@closed-file.ts'));
-    assert.strictEqual(result.items.filter((item) => item.value === '@open-file.ts').length, 1);
   });
 
   test('uses the provider application result and rejects stale handles', async () => {

@@ -189,10 +189,6 @@ export function getRestrictFileReferencesToWorkspaceSetting(): boolean {
   return vscode.workspace.getConfiguration('tauren').get<boolean>('restrictFileReferencesToWorkspace', true);
 }
 
-export function getRejectEditWriteOutsideWorkspaceSetting(): boolean {
-  return vscode.workspace.getConfiguration('tauren').get<boolean>('rejectEditWriteOutsideWorkspace', false);
-}
-
 export function getPerChangeDiffReviewEnabledSetting(): boolean {
   return vscode.workspace.getConfiguration('tauren').get<boolean>('review.perChangeDiffEnabled', false);
 }
@@ -250,7 +246,6 @@ export function getTaurenSettingValues(globalState?: vscode.Memento): Partial<Re
     'tauren.blockHttpsImages': getBlockHttpsImagesSetting(),
     'tauren.confirmSessionDeletion': getConfirmSessionDeletionSetting(),
     'tauren.restrictFileReferencesToWorkspace': getRestrictFileReferencesToWorkspaceSetting(),
-    'tauren.rejectEditWriteOutsideWorkspace': getRejectEditWriteOutsideWorkspaceSetting(),
     'tauren.review.perChangeDiffEnabled': getPerChangeDiffReviewEnabledSetting(),
     'tauren.debugPerformance': getDebugPerformanceSetting(),
     'tauren.readyScript': getReadyScriptSetting() ?? '',

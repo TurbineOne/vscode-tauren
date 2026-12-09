@@ -707,11 +707,6 @@
           "default": true,
           "description": "Only open Tauren sidebar file references when they resolve inside the workspace. Turn this off to allow absolute local files outside the workspace."
         },
-        "tauren.rejectEditWriteOutsideWorkspace": {
-          "type": "boolean",
-          "default": false,
-          "description": "Reject Pi engine edit/write tool mutations outside the active workspace folder. This does not restrict bash commands."
-        },
         "tauren.review.perChangeDiffEnabled": {
           "type": "boolean",
           "default": false,
@@ -723,11 +718,9 @@
   "scripts": {
     "clean": "node scripts/clean.js",
     "vscode:prepublish": "npm run compile",
-    "compile": "npm run clean && npm run compile:shared && npm run compile:webview && npm run compile:sdk && npm run compile:sbx-kit && tsc -p ./",
+    "compile": "npm run clean && npm run compile:shared && npm run compile:webview && npm run compile:sbx-kit && tsc -p ./",
     "compile:webview": "node scripts/build-webview.js",
     "sync:vendor": "node scripts/sync-vendor-deps.js",
-    "update:pi-sdk": "node scripts/update-pi-sdk.js",
-    "verify:pi-sdk": "node scripts/verify-sandbox-sdk-version.js && node scripts/verify-pi-sdk-peer-runtime.js",
     "verify:sandbox-sdk": "node scripts/verify-sandbox-sdk-version.js",
     "compile:shared": "npm --prefix shared run build",
     "test:shared": "npm --prefix shared test",
@@ -749,11 +742,9 @@
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
     "analyze": "fallow --format compact",
-    "watch": "npm run compile:shared && npm run compile:sdk && node scripts/watch.js",
-    "compile:sdk": "node scripts/verify-sandbox-sdk-version.js && node scripts/build-sdk-bundle.js"
+    "watch": "npm run compile:shared && node scripts/watch.js"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "^1.5.1",
     "@types/mocha": "^10.0.10",
     "@types/node": "^24.0.0",
     "@types/vscode": "1.106.1",

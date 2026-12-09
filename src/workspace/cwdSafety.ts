@@ -32,7 +32,7 @@ export function getUnsafeCwdReason(cwd: string | undefined): string | undefined 
   return state.status === 'unsafe' ? state.reason : undefined;
 }
 
-export function getPiStartupCwdState(cwd: string | undefined, rejectWithoutWorkspace: boolean): PiStartupCwdState {
+export function getPiStartupCwdState(cwd: string | undefined): PiStartupCwdState {
   const workspaceState = getWorkspaceCwdState(cwd);
 
   if (workspaceState.status === 'ready') {
@@ -41,13 +41,6 @@ export function getPiStartupCwdState(cwd: string | undefined, rejectWithoutWorks
 
   if (workspaceState.status === 'unsafe') {
     return { status: 'blocked', reason: workspaceState.reason };
-  }
-
-  if (rejectWithoutWorkspace) {
-    return {
-      status: 'blocked',
-      reason: 'no workspace folder is available while tauren.rejectEditWriteOutsideWorkspace is enabled'
-    };
   }
 
   const home = os.homedir().trim();
@@ -69,8 +62,8 @@ export function getPiStartupCwdState(cwd: string | undefined, rejectWithoutWorks
   return { status: 'ready', cwd: resolvedHome, source: 'home' };
 }
 
-export function assertPiStartupCwd(cwd: string | undefined, rejectWithoutWorkspace: boolean): string {
-  const state = getPiStartupCwdState(cwd, rejectWithoutWorkspace);
+export function assertPiStartupCwd(cwd: string | undefined): string {
+  const state = getPiStartupCwdState(cwd);
 
   if (state.status !== 'ready') {
     throw new Error(`Tauren cannot start Pi engine because ${state.reason}. Open a project folder and try again.`);

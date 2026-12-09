@@ -26,7 +26,6 @@ const ignoredTrackedPathSegments = new Set([
 ]);
 const maxExactLineDiffCells = 4_000_000;
 const ignoredTrackedPathPrefixes = [
-  'resources/pi-sdk-runtime/',
   'resources/vendor/',
   'resources/webview/'
 ];

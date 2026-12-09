@@ -21,7 +21,7 @@ const localSlashCommandDefinitions: LocalSlashCommandDefinition[] = [
   { name: 'scoped-models', description: 'Configure scoped model cycling', source: 'builtin', supported: true },
   { name: 'import', description: 'Import and resume a JSONL session', source: 'builtin', supported: true },
   { name: 'share', description: 'Share session as a secret GitHub gist', source: 'builtin', supported: true },
-  { name: 'changelog', description: 'Show Pi and Tauren changelogs', source: 'builtin', supported: true },
+  { name: 'changelog', description: 'Show Tauren changelog', source: 'builtin', supported: true },
   { name: 'hotkeys', description: 'Show Tauren keyboard shortcuts', source: 'builtin', supported: true },
   { name: 'fork', description: 'Fork from a previous user message', source: 'builtin', supported: true },
   { name: 'clone', description: 'Duplicate the current session', source: 'builtin', supported: true },

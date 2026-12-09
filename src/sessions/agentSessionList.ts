@@ -1,5 +1,5 @@
 import type { WebviewSessionItem } from '../webviewProtocol/types';
-import { listPiSessions, listSbxSessions, type SbxSessionScope } from './piSessionList';
+import { listSbxSessions, type SbxSessionScope } from './piSessionList';
 import type { SessionListLoadMetrics } from './types';
 
 export type AgentSessionBackend = 'pi' | 'sbx';
@@ -15,16 +15,5 @@ export type ListAgentSessionsOptions = SbxSessionScope & {
 };
 
 export function listAgentSessions(options: ListAgentSessionsOptions): Promise<WebviewSessionItem[]> {
-  if (options.backend === 'sbx') {
-    return listSbxSessions(options);
-  }
-
-  return listPiSessions({
-    cwd: options.cwd,
-    currentSessionFile: options.currentSessionFile,
-    sessionMetadataCacheFile: options.sessionMetadataCacheFile,
-    onProgress: options.onProgress,
-    previousSessions: options.previousSessions,
-    ...(options.onMetrics ? { onMetrics: options.onMetrics } : {})
-  });
+  return listSbxSessions(options);
 }

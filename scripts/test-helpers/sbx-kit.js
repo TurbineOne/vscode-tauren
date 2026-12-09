@@ -4,7 +4,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '../..');
 const { piImageReference } = require('../sbx-kit-config.json');
-const piVersion = require('../../package-lock.json').packages['node_modules/@earendil-works/pi-coding-agent'].version;
+const piVersion = require('../../sandbox-server/package-lock.json').packages['node_modules/@earendil-works/pi-coding-agent'].version;
 
 /** Allow patch differences between stable releases in the same major/minor line.
  * Prereleases require an exact match; malformed version output is never accepted.

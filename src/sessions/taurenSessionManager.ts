@@ -2,12 +2,13 @@ import { TaurenChatController, type PiPromptImageAttachment } from '../taurenCha
 import { ExtensionCustomUiHost, type CustomUiHostMessage } from '../extensionUi/customUiHost';
 import { ExtensionFooterHost } from '../extensionUi/extensionFooterHost';
 import { ExtensionWidgetHost } from '../extensionUi/extensionWidgetHost';
-import type { ExtensionUIDialogOptions, TerminalInputHandler } from '@earendil-works/pi-coding-agent';
 import type {
   ExtensionEditorHostMessage,
   ExtensionPromptHostMessage,
   ExtensionPromptKind,
-  ExtensionUi
+  ExtensionUIDialogOptions,
+  ExtensionUi,
+  TerminalInputHandler
 } from '../extensionUi/types';
 import type { AgentClient } from '../agent/clientTypes';
 import type { ChangeReviewController } from '../diff/changeReviewController';

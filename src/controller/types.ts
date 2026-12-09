@@ -43,7 +43,6 @@ export type TaurenChatControllerOptions = {
   getCustomUiTheme?: () => WebviewCustomUiTheme;
   getReadyScript?: () => string | undefined;
   getReadyScriptEnabled?: () => boolean;
-  getRejectEditWriteOutsideWorkspace?: () => boolean;
   getHotkeysMarkdown?: () => string;
   isActiveSession?: () => boolean;
   getTaurenSettingValues?: () => Partial<Record<TaurenSettingId, SettingValue>>;

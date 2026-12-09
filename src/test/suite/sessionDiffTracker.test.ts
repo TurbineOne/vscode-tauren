@@ -78,7 +78,7 @@ suite('SessionDiffTracker', () => {
     await fs.writeFile(vsixFile, 'package\n');
 
     assert.strictEqual(shouldSkipTrackedSessionPath('node_modules/pkg/index.js'), true);
-    assert.strictEqual(shouldSkipTrackedSessionPath('resources/pi-sdk-runtime/runtime.js'), true);
+    assert.strictEqual(shouldSkipTrackedSessionPath('resources/webview/main.js'), true);
     assert.strictEqual(shouldSkipTrackedSessionPath('src/extension.ts'), false);
     assert.strictEqual(await createTrackedSessionFile(cwd, generatedFile), undefined);
     assert.strictEqual(await createTrackedSessionFile(cwd, vsixFile), undefined);
