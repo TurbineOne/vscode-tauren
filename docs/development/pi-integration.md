@@ -1,110 +1,79 @@
 # Pi Integration
 
-Tauren runs Pi in-process through the bundled Pi SDK runtime.
+Tauren connects to Pi running inside a Docker Sandbox provisioned through `pi-sbx`. The in-sandbox server (`sandbox-server/`) loads the sandbox's installed `@earendil-works/pi-coding-agent` SDK directly and exposes it to the VS Code extension host over framed JSON-RPC on SSH standard I/O.
 
-## Why SDK instead of RPC
+## Why in-sandbox SDK over SSH
 
-Tauren originally used an external `pi` process in RPC mode. The project moved to the SDK because advanced Tauren features need live access to Pi runtime state, session tree navigation, model metadata, and extension UI hooks.
-
-See [ADR 0001](../decisions/0001-sdk-over-rpc.md) for the full decision.
+Tauren originally ran an external `pi` CLI in RPC mode, and later embedded the Pi SDK directly in the VS Code extension host (see [ADR 0001](../decisions/0001-sdk-over-rpc.md)). Moving Pi into a Docker Sandbox preserves live access to Pi's SDK state, session tree, model metadata, and extension UI hooks while isolating tool execution inside a microVM. See [ADR 0004](../decisions/0004-adding-sbx-backend.md) and [ADR 0006](../decisions/0006-tightly-couple-with-pi-sbx.md) for the full architecture decisions.
 
 ## Runtime ownership
 
-Pi owns:
+Pi inside the sandbox owns:
 
 - provider and model state,
-- session state,
+- session state and JSONL persistence,
 - tool execution,
 - skills, prompts, themes, and extensions,
 - tree navigation,
 - runtime settings.
 
-Tauren owns:
+Tauren on the VS Code host owns:
 
 - VS Code integration,
 - webview rendering,
+- sandbox provisioning via `pi-sbx command` and `sbx`,
 - session switching UI,
 - local slash commands,
 - prompt context attachment,
-- session diff tracking,
+- session diff tracking and per-change diff review,
 - diagnostics presentation.
 
-## SDK bridge files
+## Key integration files
 
-Key areas:
+- `src/sbx/sbxClient.ts`: implements `AgentClient` over SSH JSON-RPC.
+- `src/sbx/lifecycle.ts`: runs `pi-sbx command`, composes `sbx create` with the Tauren server mixin, inspects or creates the sandbox, and opens the SSH connection.
+- `src/extensionUi/sbxExtensionUi.ts`: bridges reverse JSON-RPC UI requests and notifications into Tauren's VS Code and webview UI hosts.
+- `src/pi/eventMapper.ts`, `src/pi/messageContent.ts`, and `src/pi/types.ts`: shared Pi event and message helpers.
+- `sandbox-server/`: the in-sandbox JSON-RPC server that loads the sandbox's installed Pi SDK via `dist/sandboxPi.js`.
 
-- `src/sdk/piSdkClient.ts`
-- `src/sdk/piSdkLoader.ts`
-- `src/sdk/piSdkEventMapper.ts`
-- `src/sdk/extensionUiBridge.ts`
-- `src/pi/eventMapper.ts`
-- `src/pi/messageContent.ts`
-- `src/pi/types.ts`
+## Sandbox server project and tests
 
-The bundled SDK build is produced by:
-
-```sh
-npm run compile:sdk
-```
-
-The build also generates small Node-compatible shims for Pi extension peer imports such as `@earendil-works/pi-ai` and `@earendil-works/pi-tui`. Their public export paths are discovered from the installed Pi SDK, so `npm run update:pi-sdk` validates the current peer-import surface as part of its compile step. If Pi changes an unsupported export layout, fix the generator before releasing the SDK update rather than shipping a partial runtime.
-
-## Offline SDK integration tests
-
-`src/test/suite/piSdkIntegration.test.ts` drives `PiSdkClient` through the real bundled SDK with a scripted in-process provider. It covers streamed turns, persisted-session reopening, real read/write/edit tools, extension input/UI notifications, and generation cancellation followed by recovery. Workspaces, settings, credentials, and sessions are isolated in temporary directories. No external model service or credentials are needed.
-
-These tests run with `npm test`, or directly after compilation:
-
-```sh
-npm run compile
-npx mocha --ui tdd --timeout 15000 out/test/suite/piSdkIntegration.test.js
-```
-
-The fixture replaces model I/O, not SDK sessions or tools. It does not cover live-provider authentication, browser layout, or the complete extension Custom UI lifecycle; those still need separate checks.
-
-## Standalone sandbox protocol project
-
-The private `sandbox-server/` npm project owns the SBX server's shared wire contract and standalone tests. Install its independent lockfile with `npm ci --prefix sandbox-server`, then use:
+The private `sandbox-server/` npm project owns the in-sandbox server and its standalone tests. Install its independent lockfile with `npm ci --prefix sandbox-server`, then build and test it with:
 
 ```sh
 npm run compile:sandbox-server
 npm run test:sandbox-server
 ```
 
-See `sandbox-server/docs/protocol.md` for the method-to-SDK mapping and parity checklist. Root `compile:sdk` and `verify:pi-sdk` check SDK release-line compatibility with the standalone project. If an SDK update crosses major/minor versions, update the standalone manifest and lockfile explicitly; patch differences are permitted. Production server packaging is a later implementation step.
+`scripts/verify-sandbox-sdk-version.js` checks that `@earendil-works/pi-coding-agent` in `sandbox-server/` and `shared/` share the same release line (stable major/minor must match; patch differences are allowed). Offline end-to-end client integration tests in `src/test/suite/sbxClient.test.ts` run the real `sandbox-server` with scripted offline extensions and no external credentials.
 
 ## Startup behavior
 
-Tauren starts Pi in the background when the sidebar opens, the webview becomes ready, the view receives focus, or the view becomes visible. This keeps model and context metadata available before the first prompt.
+Tauren starts the sandbox server connection in the background when the sidebar opens, the webview becomes ready, the view receives focus, or the view becomes visible. This keeps model and context metadata available before the first prompt.
 
-The first VS Code workspace folder is used as the runtime working directory.
+Tauren requires an open, trusted local workspace folder and mounts that canonical workspace path directly into the sandbox.
 
 ## Event mapping
 
-Pi runtime events are mapped into Tauren UI actions. Important event expectations include:
+Pi runtime events arrive over JSON-RPC and are mapped into Tauren UI actions:
 
 - `agent_start` means the session is busy.
 - `agent_end` means the session is idle.
 - assistant text streams through `message_update` text deltas.
 
-## Kward MCP discovery
-
-When the Kward backend is selected, Tauren consumes Kward RPC `tools/list` and `mcp/status` for MCP/tool discovery. Kward owns MCP configuration and execution; Tauren only displays discovered tools and server status through Kward-only commands such as `/mcp` and `/tools`.
-
-These commands are not exposed when Pi is the active backend.
-
 ## Extension UI bridge
 
-Pi extensions call Pi UI APIs. Tauren maps those calls into sidebar surfaces through the extension UI bridge.
+Pi extensions inside the sandbox call Pi's `ctx.ui` API. `sandbox-server` forwards those calls over SSH JSON-RPC to `SbxExtensionUiBridge` (`src/extensionUi/sbxExtensionUi.ts`), which maps them into VS Code dialogs and sidebar surfaces.
 
 ```text
-Pi extension intent
+Pi extension intent (in sandbox)
 → Pi ctx/ui API
-→ Tauren bridge
-→ VS Code/webview surface
+→ sandbox-server RemoteExtensionUi (JSON-RPC over SSH)
+→ SbxExtensionUiBridge (host)
+→ VS Code / webview surface
 ```
 
-The bridge should keep Pi extensions runtime-agnostic. Avoid making plugins depend on VS Code-specific behavior.
+This keeps Pi extensions runtime-agnostic so plugins never depend on VS Code-specific APIs.
 
 ### Composer autocomplete
 

@@ -19,15 +19,15 @@ for configuration, session discovery, and reconnection.
    staging side effects before either finishes provisioning, though it does not
    coordinate separate OS processes or terminal commands.
 3. Inside that queue, `SandboxLifecycle.open()` verifies `workspaceTrusted`
-   whenever an external command provider is configured, checks `sbx --version`
-   through `SbxControl.checkPrerequisites()` (`src/sbx/sbxControl.ts`), and
-   evaluates the command provider (`commandProvider`, `runCommandProvider()`, or
-   `defaultCommandProvider()` in `src/sbx/commandProvider.ts`).
+   before spawning any command, checks `sbx --version` through
+   `SbxControl.checkPrerequisites()` (`src/sbx/sbxControl.ts`), and obtains the
+   Version 1 sandbox specification by calling `runPiSbxCommand()` (or the
+   injected `commandProvider` test seam in `SandboxLifecycleOptions`).
    `composeSandboxCommand()` (`src/sbx/commandComposition.ts`) then resolves the
    effective sandbox name, session directory, environment assignments (such as
    `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR`), workspace mounts,
    and Tauren server mixin, so both new and adopted sandboxes use the exact
-   paths defined by the provider.
+   paths defined by `pi-sbx command`.
 4. `SbxControl.lookup()` lists sandboxes with `sbx ls --json` and inspects a
    matching name with `sbx inspect NAME --json`, using `parseSandboxInspection()`
    or the supplied decoder. An inspect failure is reported as an error rather

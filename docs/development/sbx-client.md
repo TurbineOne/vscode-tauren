@@ -1,44 +1,38 @@
 # Sandbox AgentClient adapter
 
-`SbxClient` lets Tauren control Pi inside a Docker Sandbox through the same
-`AgentClient` interface that its chat orchestration already uses. The adapter,
-implemented in `src/sbx/sbxClient.ts`, sends requests to a server inside the
-sandbox over SSH. Pi remains responsible for running the agent and storing its
-conversation history, while Tauren remains responsible for displaying that
-history and handling user interactions. This document explains how the adapter
-preserves that division when starting sessions, handling failures, and presenting
-Pi extension UI.
+`SbxClient` is Tauren's production `AgentClient` implementation. Implemented in
+`src/sbx/sbxClient.ts`, it controls Pi inside a Docker Sandbox by sending
+requests to an in-sandbox server over SSH. Pi remains responsible for running
+the agent and storing its conversation history, while Tauren remains responsible
+for displaying that history and handling user interactions. This document
+explains how the adapter preserves that division when starting sessions,
+handling failures, and presenting Pi extension UI.
 
-Select **Docker Sandboxes** in Tauren’s Runtime settings to use this adapter. It uses the
-existing `SandboxLifecycle` service and its concrete per-client SSH connection,
+`SbxClient` uses `SandboxLifecycle` and its concrete per-client SSH connection
 rather than introducing another transport implementation. For details of sandbox
 creation and the server connection, see
 [Sandbox lifecycle and SSH transport](./sbx-lifecycle.md).
 
 ## Configuring Docker Sandboxes
 
-Open a trusted local workspace and select **Docker Sandboxes** in Tauren’s
-Runtime settings, or set `tauren.backend` to `sbx` in VS Code. Install the SBX CLI
-and OpenSSH on the machine running the extension host, then run `sbx login` and
-`sbx setup ssh` there. The backend remains experimental because the production
-inspection schema and packaged flow have not been verified.
+Open a trusted local workspace on a host that has `pi-sbx`, the `sbx` CLI, and
+OpenSSH installed on `PATH`, with `sbx login` and `sbx setup ssh` already
+configured.
 
-The default `tauren.sbx.commandProvider` runs `/usr/bin/printf` to print a
-Version 1 command specification for the bundled Pi kit (`@tauren/bundled-pi-kit`),
-which Tauren resolves to the installed kit directory. To use an external
-provider such as `pi-sbx command`, set its `executable` and `args` in
-`settings.json`. Values returned by the provider, including `options.name`,
+Whenever Tauren resolves sandbox configuration, it runs `pi-sbx command`
+followed by any verbatim entries in `tauren.piSbx.commandArgs` (default `[]`),
+without a shell. Values returned by `pi-sbx command`, including `options.name`,
 `options.env.PI_CODING_AGENT_SESSION_DIR`, and `options.env.PI_CODING_AGENT_DIR`,
 are used instead of Tauren's generated defaults. See the
 [provider contract](./sbx-command-provider.md) for the schema and composition
 rules.
 
-When the command provider omits those values, `tauren.sbx.storageRoot` defaults
-to `~/.tauren`, and an empty `tauren.sbx.sandboxName` derives the name from the
-canonical workspace basename. Setting a nonempty `tauren.sbx.sandboxName`
+When `pi-sbx command` omits those values, `tauren.piSbx.storageRoot` defaults
+to `~/.tauren`, and an empty `tauren.piSbx.sandboxName` derives the name from the
+canonical workspace basename. Setting a nonempty `tauren.piSbx.sandboxName`
 explicitly overrides `options.name`. The Session List Lane and Trace Origin read
 only the resolved sandbox session store and associated workspace, so they do not
-start a VM or fall back to the local Pi store.
+start a VM or read a local host Pi store.
 
 After a disconnect, use `/reload` to reconnect and restore persisted history.
 Tauren does not replay interrupted prompts. The **Tauren Docker Sandboxes**
@@ -66,9 +60,6 @@ request cannot wait indefinitely.
 Most operations translate the `AgentClient` method into a server request without
 changing Pi's behavior. For example, model selection, runtime settings, session
 tree navigation, and history retrieval all run against Pi inside the sandbox.
-The adapter does not add Kward-specific optional APIs, so callers must continue
-to treat those APIs as backend-dependent rather than assuming every client
-provides them.
 
 Prompt submission preserves Pi's distinction between accepting work and
 finishing it. A successful `prompt()` response means that the server accepted
@@ -162,21 +153,11 @@ sides. Tauren does not upload files from elsewhere on the host.
 
 ## Configuring credentials
 
-Credential configuration belongs to Docker Sandboxes rather than to a Pi login
-flow running through Tauren. Consequently, `loginWithApiKey`, `loginWithOAuth`,
-and `logoutAuthProvider` all invoke the required host callback
-`showCredentialDocumentation` with Docker's credential guidance URL instead of
-sending authentication changes to the server. The adapter does not inspect or
-forward the supplied API key or invoke the supplied OAuth callbacks. Users must
-follow the Docker Sandboxes guidance rather than expecting these methods to
-update sandbox credentials.
-
-The host must present that guidance because the adapter itself does not depend
-on VS Code or open a popup. `createSbxExtensionClient()` supplies a VS Code
-notification with a documentation button. The Login settings show guidance
-instead of credential-entry controls. To
-report whether a provider is ready, the adapter uses sanitized server results
-rather than reading credentials from the host.
+Docker Sandboxes and `pi-sbx` manage model credentials on the host outside
+Tauren, so Tauren does not collect API keys, run OAuth login flows, or render a
+Login section in the Settings Face. To report whether a provider is ready, the
+adapter uses sanitized server results rather than reading credentials from the
+host.
 
 ## Presenting Pi extension UI
 

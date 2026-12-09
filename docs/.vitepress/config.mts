@@ -66,7 +66,10 @@ const developmentSidebar = [
     items: [
       { text: 'SDK over RPC', link: '/decisions/0001-sdk-over-rpc' },
       { text: 'Three-lane Model', link: '/decisions/0002-three-lane-model' },
-      { text: 'Plugin UI Bridge', link: '/decisions/0003-plugin-ui-bridge' }
+      { text: 'Plugin UI Bridge', link: '/decisions/0003-plugin-ui-bridge' },
+      { text: 'Add an SBX Backend', link: '/decisions/0004-adding-sbx-backend' },
+      { text: 'Per-Change Diff Review', link: '/decisions/0005-per-change-diff-review' },
+      { text: 'Tightly Couple with pi-sbx', link: '/decisions/0006-tightly-couple-with-pi-sbx' }
     ]
   }
 ];

@@ -2,7 +2,7 @@
 
 ## Status
 
-Draft
+Partially superseded by [0006 — Tightly couple Tauren with the `pi-sbx` backend](./0006-tightly-couple-with-pi-sbx.md). The multi-backend architecture, generic command provider, and bundled standalone sandbox kit have been replaced by a `pi-sbx`-only architecture, while the server protocol, SSH transport, session directory model, and server mixin design remain in force.
 
 ## Context
 
@@ -124,7 +124,7 @@ The [installation contract and smoke-test instructions](../development/sbx-kit.m
 - ~~Keep wire types and codecs VS Code-independent and consumable by both projects without importing extension-host code into the server. Record a method-to-SDK mapping and a parity checklist, including operations outside `AgentClient` such as persisted-session discovery.~~
 - ~~**Test gate:** standalone build and tests cover Tauren's version policy, one bidirectional connection round trip, fail-closed handling of reader errors, and connection disposal/pending-request rejection on EOF. SDK-version tests cover manifest/lockfile consistency and release-line compatibility. Rely on `vscode-jsonrpc` for framing, Unicode byte lengths, request-ID correlation, and cancellation machinery rather than duplicating its tests. Validate cancellation reaching SDK work when the server handlers are implemented. No VS Code, SSH, SBX, credentials, or model network access is required.~~
 
-The standalone project and [protocol/mapping checklist](../../sandbox-server/docs/protocol.md) define this increment's contract. `npm run test:sandbox-server` builds and tests it without VS Code, SSH, SBX, or model calls. Step 2 establishes the contract; runtime validation and method behavior are implemented and tested in subsequent increments.
+The standalone project and protocol/mapping checklist (`sandbox-server/docs/protocol.md`) define this increment's contract. `npm run test:sandbox-server` builds and tests it without VS Code, SSH, SBX, or model calls. Step 2 establishes the contract; runtime validation and method behavior are implemented and tested in subsequent increments.
 
 ### ~~3. Implement server initialization and deterministic SDK integration~~ — Completed
 

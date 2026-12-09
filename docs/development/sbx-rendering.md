@@ -83,19 +83,9 @@ host-side `RemoteSurface` proxy. The method returns the cached lines and image
 blocks, so the renderer can display images without rebuilding the component
 tree on the host. The sandbox sends the render data that the proxy caches.
 
-Other shared helpers also serve the in-process SDK backend, where there is no
-SSH boundary. `createConfiguredAgentClient()` selects `PiSdkClient`, `KwardClient`,
-or `SbxClient` according to the configured backend. The in-process Pi path joins the same host rendering code:
-
-```text
-Host PiSdkClient.bindRuntime() → SDK AgentSession.subscribe() callback
-  → function mapSdkSessionEventToAgentEvent() → PiSdkRenderer.enrichEvent()
-  → PiSdkClient.emitEvent() → AgentClientManager.getClient() subscriber
-  → native transcript path below
-
-Host PiSdkClient.bindRuntime() → function createSdkExtensionUiContext()
-  → ExtensionUi callbacks → native dialog, widget, footer and custom UI hosts
-```
+`createConfiguredAgentClient()` always creates an `SbxClient` connected to the
+in-sandbox server over SSH JSON-RPC, so all production rendering flows follow
+the sandbox path described below.
 
 ## Conversation rendering
 

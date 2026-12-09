@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [0006 — Tightly couple Tauren with the `pi-sbx` backend](./0006-tightly-couple-with-pi-sbx.md). Tauren no longer embeds the Pi SDK in the VS Code extension host; the in-sandbox server now loads the sandbox's installed Pi SDK over SSH JSON-RPC.
 
 ## Context
 

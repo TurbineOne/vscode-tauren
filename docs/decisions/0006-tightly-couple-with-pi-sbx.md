@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -130,10 +130,10 @@ Implement the change in six small, independently verifiable increments. Run `npm
 - ~~Move the minimal pinned sandbox descriptor used for opt-in real-SBX verification into a test-only fixture under `scripts/fixtures/` and update `scripts/smoke-sbx-kit.js`, `scripts/sbx-kit.test.js`, `scripts/sandbox-package.test.js`, and `scripts/sandbox-package.sbx.test.js` to use that fixture.~~
 - ~~**Test gate:** `npm run compile`, `npm run test:sbx-kit`, `npm run test:sandbox-package`, and `npm test` pass; inspecting the packaged VSIX confirms `resources/generated-sbx-kit` is present and `resources/generated-sbx-sandbox` and `resources/pi-sdk-runtime` are absent.~~
 
-### 6. Update documentation, ADRs, and run full verification
+### ~~6. Update documentation, ADRs, and run full verification~~
 
-Bring repository documentation in line with the single-backend architecture and verify the complete build.
+~~Bring repository documentation in line with the single-backend architecture and verify the complete build.~~
 
-- Update the status sections of `docs/decisions/0001-sdk-over-rpc.md` and `docs/decisions/0004-adding-sbx-backend.md` to note that they are superseded by this decision, and add decisions `0004`, `0005`, and `0006` to `docs/.vitepress/config.mts`.
-- Update `AGENTS.md`, `CHANGELOG.md` (under `## [Unreleased]`), and relevant pages in `docs/development/` and `docs/reference/` to reflect the `pi-sbx`-only architecture and the `tauren.piSbx.*` settings.
-- **Test gate:** Run `npm run compile`, `npm test`, `npm run analyze`, `npm run docs:build`, and `git diff --check`. On a Docker Sandboxes host outside the sandbox, run `npm run test:all` and manually verify opening a workspace, editing `tauren.piSbx.commandArgs` in the Settings Face, and running a session in the VS Code Extension Host.
+- ~~Update the status sections of `docs/decisions/0001-sdk-over-rpc.md` and `docs/decisions/0004-adding-sbx-backend.md` to note that they are superseded by this decision, and add decisions `0004`, `0005`, and `0006` to `docs/.vitepress/config.mts`.~~
+- ~~Update `AGENTS.md`, `CHANGELOG.md` (under `## [Unreleased]`), and relevant pages in `docs/development/` and `docs/reference/` to reflect the `pi-sbx`-only architecture and the `tauren.piSbx.*` settings.~~
+- ~~**Test gate:** Run `npm run compile`, `npm test`, `npm run analyze`, `npm run docs:build`, and `git diff --check`. On a Docker Sandboxes host outside the sandbox, run `npm run test:all` and manually verify opening a workspace, editing `tauren.piSbx.commandArgs` in the Settings Face, and running a session in the VS Code Extension Host.~~

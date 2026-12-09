@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Tightly couple Tauren to the `pi-sbx` Docker Sandboxes backend and remove the bundled in-process Pi SDK backend, the experimental Kward backend, Kward memory commands, host login UI, and the bundled standalone sandbox kit.
+- Replace `tauren.backend`, `tauren.kward.path`, `tauren.rejectEditWriteOutsideWorkspace`, `tauren.sbx.commandProvider`, `tauren.sbx.sandboxName`, and `tauren.sbx.storageRoot` with `tauren.piSbx.commandArgs`, `tauren.piSbx.sandboxName`, and `tauren.piSbx.storageRoot`. Tauren now always invokes `pi-sbx command` with any configured `tauren.piSbx.commandArgs` appended verbatim in a trusted workspace, and exposes an argument-list editor in the Settings Face.
+- Simplify `/changelog` to display Tauren's changelog directly now that the in-process Pi SDK bundle has been removed.
+
 ## [0.3.3] - 2026-12-06
 
 - Fix `@` file completions in the Composer. The Composer now displays returned suggestions instead of getting stuck on “Finding suggestions…”.

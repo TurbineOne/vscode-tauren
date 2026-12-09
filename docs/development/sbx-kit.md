@@ -1,26 +1,26 @@
 # SBX mixin installation contract
 
-This implements the source/install-contract increment of ADR 0004 (`docs/decisions/0004-adding-sbx-backend`). It does **not** expose an SBX backend or package an SDK server yet.
+Tauren packages only the Docker Sandboxes v2 server mixin (`resources/sbx-kit/mixin.yaml` staged into `resources/generated-sbx-kit/`), because `pi-sbx command` supplies the base sandbox descriptor at runtime. See [ADR 0004](../decisions/0004-adding-sbx-backend.md) and [ADR 0006](../decisions/0006-tightly-couple-with-pi-sbx.md).
 
 ## Source and installed layout
 
-`resources/sbx-kit/` contains two source descriptors: `mixin.yaml` for the **v2 server mixin** requiring the Pi agent, and `sandbox.yaml` for the **standalone v2 Pi sandbox kit** selecting the runtime image. The sandbox template vendors the contrib configuration from the source revision recorded in its header; it does not use remote inheritance. Staging copies each descriptor as `spec.yaml` into its own temporary kit directory. These remain separate kits, composed at sandbox creation; do not compose them with v3 kits.
+`resources/sbx-kit/mixin.yaml` defines the **v2 server mixin** requiring the Pi agent. During `npm run compile:sbx-kit`, `scripts/build-sandbox-kit.js` stages that descriptor as `spec.yaml` under `resources/generated-sbx-kit/` alongside the bundled `sandbox-server` entrypoints.
 
-During this increment the staging helper creates temporary copies of both descriptors and generates the probe payload in the mixin directory:
+For opt-in real-SBX verification without requiring `pi-sbx` on the test machine, `scripts/fixtures/sbx-test-sandbox/spec.yaml` provides a test-only pinned Pi sandbox descriptor that is never packaged into the VSIX. The probe helper in `scripts/test-helpers/sbx-kit.js` stages that fixture and a disposable probe payload in a temporary directory:
 
 ```text
 files/home/.tauren/server/installation-probe.mjs
 ```
 
-SBX v2 automatically copies the sibling `files/home/` tree into `/home/agent/`. The fixed installation directory for the future server is **`/home/agent/.tauren/server`**. It must be traversable/readable by `agent` (UID/GID 1000); this directory is not the persisted session store.
+SBX v2 automatically copies the sibling `files/home/` tree into `/home/agent/`. The fixed installation directory for the server is **`/home/agent/.tauren/server`**. It must be traversable and readable by `agent` (UID/GID 1000); this directory is not the persisted session store.
 
-Generated directories use `0755` and JavaScript modules `0644`. The probe checks installed ownership and exact modes and is invoked through `node`, just like the future server. No executable wrapper is required; executable-bit preservation must not be assumed for home-file injection. Node must be at least `22.19.0`, matching the current Pi SDK requirement. No root execution, extra network permission, daemon, or port is needed.
+Generated directories use `0755` and JavaScript modules `0644`. The probe checks installed ownership and exact modes and is invoked through `node`, just like the production server. No executable wrapper is required; executable-bit preservation must not be assumed for home-file injection. Node must be at least `22.19.0`, matching the current Pi SDK requirement. No root execution, extra network permission, daemon, or port is needed.
 
-There are no install/startup hooks or launch overrides. In v2, static home injection follows install hooks; an install-time `chmod` of a not-yet-injected file is therefore not appropriate. Future packaging must support Node launching readable JavaScript without relying on preserved executable file bits.
+There are no install/startup hooks or launch overrides. In v2, static home injection follows install hooks, so an install-time `chmod` of a not-yet-injected file is not appropriate.
 
 ## Tests
 
-Local fixture/quoting checks (no VS Code, model credentials, SSH server, or SBX):
+Local fixture and quoting checks (no VS Code, model credentials, SSH server, or SBX):
 
 ```sh
 npm run test:sbx-kit
@@ -32,13 +32,9 @@ The real installation gate is **explicitly invoked**, never part of compile or o
 npm run test:sbx-kit:smoke
 ```
 
-The smoke test reads `piImageReference` from `scripts/sbx-kit-config.json`:
+The smoke test uses the digest-pinned `docker.io/sbx/pi-image` reference in `scripts/fixtures/sbx-test-sandbox/spec.yaml`.
 
-This must be a digest-pinned `docker.io/sbx/pi-image` reference. The configuration file is the source of truth for the selected digest.
-
-Staging interpolates `piImageReference` into the standalone sandbox template's `sandbox.image` as a quoted YAML string. The runner uses that generated Pi sandbox kit as the main kit; no kit argument or parent resolution is needed. Anthropic credential templates are preserved for SBX to expand. Review the copied contrib configuration explicitly when updating it.
-
-The runner checks actual `pi --version` inside the sandbox against the SDK version in `package-lock.json`. Stable releases must have the same major/minor version; patch differences are allowed (for example, sandbox `1.5.0` with SDK `1.5.1`). Prereleases must match exactly. This is a version gate, not proof of behavioral compatibility. Update the image reference alongside SDK updates and run the smoke test to verify compatibility.
+The runner checks actual `pi --version` inside the sandbox against the SDK version in `sandbox-server/package-lock.json`. Stable releases must have the same major/minor version; patch differences are allowed (for example, sandbox `1.5.0` with SDK `1.5.1`). Prereleases must match exactly. This is a version gate, not proof of behavioral compatibility. Update the test fixture image digest alongside SDK updates and run the smoke test to verify compatibility.
 
 The test:
 

@@ -9,24 +9,24 @@ Tauren's server mixin and any user overrides, and construct the final
 
 ## Command provider execution
 
-A command provider is configured as an executable and an argument array rather
-than a shell command string, so Tauren never passes workspace settings through a
-shell:
+Tauren always invokes `pi-sbx` with `command` as the first argument followed by
+any verbatim entries configured in `tauren.piSbx.commandArgs`, executed directly
+with `shell: false`:
 
 ```json
 { "executable": "pi-sbx", "args": ["command"] }
 ```
 
-`runCommandProvider()` verifies that the workspace is trusted before spawning a
-provider, because running a workspace-configured command executes host code. It
-runs the executable with the canonical workspace as its working directory,
-closes standard input, and caps combined output at 1 MiB and execution time at
-30 seconds by default. Concurrent provider calls for the same workspace are
-serialized so that idempotent staging steps, such as initializing a sandbox
+`runPiSbxCommand()` and `runCommandProvider()` verify that the workspace is
+trusted before spawning `pi-sbx`, because resolving sandbox configuration
+executes host code. They run the executable with the canonical workspace as its
+working directory, close standard input, and cap combined output at 1 MiB and
+execution time at 30 seconds by default. Concurrent calls for the same workspace
+are serialized so that idempotent staging steps, such as initializing a sandbox
 state directory on first use, do not race when session discovery and client
-startup run at the same time. If a provider fails, Tauren reports the exit
-status without echoing output that might contain sensitive host details, while
-stderr from a successful run is returned separately for diagnostics.
+startup run at the same time. If `pi-sbx` fails, Tauren reports the exit status
+without echoing output that might contain sensitive host details, while stderr
+from a successful run is returned separately for diagnostics.
 
 ## Version 1 JSON specification
 
@@ -64,13 +64,12 @@ Each top-level field has a single role in the `sbx create` invocation:
 - `command`: Must describe `sbx create`, using either `"sbx"` or an absolute
   POSIX path whose basename is `sbx`.
 - `agent`: Names the base sandbox kit passed as the first positional operand to
-  `sbx create`. When `agent` is `"@tauren/bundled-pi-kit"`, Tauren replaces it
-  with the installed standalone Pi sandbox kit directory.
+  `sbx create`.
 - `workspaces`: Lists positional mount operands in order. When nonempty,
   `workspaces[0]` must be the writable primary workspace matching the open
   Tauren workspace, followed by additional mounts `SOURCE[:TARGET][:ro]`. When
-  `workspaces` is empty, as in Tauren's static default provider, Tauren supplies
-  the primary workspace and resolved session directory.
+  `workspaces` is empty, Tauren supplies the primary workspace and resolved
+  session directory.
 - `options`: Maps `sbx create` long option names (without leading `--`) to
   boolean, string, finite number, string-array, or string-map values.
 
@@ -85,7 +84,7 @@ connections, the Session List Lane, Trace Origin, and session deletion all agree
 on the active paths:
 
 - **Sandbox name (`options.name`)**: Used as the sandbox identity unless the
-  user sets a nonempty `tauren.sbx.sandboxName` override in VS Code. When
+  user sets a nonempty `tauren.piSbx.sandboxName` override in VS Code. When
   neither is set, Tauren derives a lowercase hyphenated name from the workspace
   basename. Explicit and provider-supplied names must match
   `[a-zA-Z0-9][a-zA-Z0-9_.-]*` within 63 characters and must not end with

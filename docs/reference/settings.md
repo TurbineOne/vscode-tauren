@@ -41,6 +41,14 @@ The **Settings pane** column shows where the same control appears inside Tauren:
 
 See [Voice Input](../guide/voice-input.md) for setup and workflows.
 
+## Runtime (`pi-sbx`)
+
+| Setting | Settings pane | Default | Description |
+| --- | --- | --- | --- |
+| `tauren.piSbx.commandArgs` | Runtime → pi-sbx command arguments | `[]` | Additional arguments appended to `pi-sbx command` when resolving the Docker Sandboxes specification. Each array entry is passed verbatim without shell splitting in a trusted workspace. |
+| `tauren.piSbx.storageRoot` | Runtime → Docker Sandboxes storage root | `~/.tauren` | Default host directory for Docker Sandboxes sessions when `pi-sbx command` does not define `PI_CODING_AGENT_SESSION_DIR`. Use an absolute POSIX path or a path starting with `~/`. |
+| `tauren.piSbx.sandboxName` | Runtime → Docker sandbox name | `""` | Optional Docker sandbox name override. Leave empty to use `options.name` from `pi-sbx command` or derive the name from the workspace folder. |
+
 ## Safety
 
 | Setting | Settings pane | Default | Description |
@@ -48,7 +56,7 @@ See [Voice Input](../guide/voice-input.md) for setup and workflows.
 | `tauren.blockHttpsImages` | Safety → Block HTTPS images | `true` | Block remote HTTPS images in Tauren chat markdown while still allowing Pi image data and workspace images. |
 | `tauren.confirmSessionDeletion` | Safety → Confirm deletion | `true` | Ask for confirmation before moving Tauren sessions to Trash. |
 | `tauren.restrictFileReferencesToWorkspace` | Safety → Restrict file links | `true` | Only open Tauren sidebar file references when they resolve inside the workspace. |
-| `tauren.rejectEditWriteOutsideWorkspace` | Safety → Reject external edits | `false` | Reject Pi edit/write tool mutations outside the active workspace folder. This does not restrict shell commands. |
+| `tauren.review.perChangeDiffEnabled` | Safety → Per-change diff review | `false` | Open each proposed `edit`, `write`, or `hashline_edit` in a VS Code diff editor before applying it. |
 
 ## Advanced
 
@@ -62,4 +70,4 @@ See [Voice Input](../guide/voice-input.md) for setup and workflows.
 
 The Tauren settings UI also exposes Pi-owned runtime controls such as provider, model, thinking level, compaction, retry, steering, follow-up behavior, image handling, enabled models, and skill commands.
 
-Pi remains the source of truth for those values. Tauren displays and edits them through the SDK runtime.
+Pi remains the source of truth for those values. Tauren displays and edits them through the in-sandbox server over SSH JSON-RPC.

@@ -1,18 +1,18 @@
 # Architecture
 
-Tauren is a VS Code extension with a native sidebar-style webview UI. It hosts the Pi coding agent through the bundled Pi SDK runtime and keeps transport details behind Tauren's own client contracts.
+Tauren is a VS Code extension with a native sidebar-style webview UI. It connects to the Pi coding agent running inside a Docker Sandbox configured through `pi-sbx`, and keeps transport details behind Tauren's own `AgentClient` contract.
 
 ## High-level shape
 
 ```text
 VS Code extension host
 ├─ Tauren provider/controller
-├─ Pi SDK client bridge
+├─ SbxClient + SandboxLifecycle (pi-sbx command + SSH JSON-RPC)
 ├─ session, diff, metadata, prompt, and settings services
 └─ webview HTML + bundled browser code
 ```
 
-The extension host owns VS Code integration. The browser webview owns interaction rendering. Pi owns agent runtime behavior.
+The extension host owns VS Code integration. The browser webview owns interaction rendering. Pi inside the Docker Sandbox owns agent runtime behavior.
 
 ## Extension shell
 
@@ -52,11 +52,11 @@ Open-session coordination lives in `src/sessions/taurenSessionManager.ts`, with 
 
 ## Pi transport
 
-Tauren uses a normalized, currently Pi-compatible `AgentClient` contract for chat orchestration. The Pi SDK adapter maps Pi runtime behavior into that contract, and the experimental Kward adapter maps Kward RPC behavior into the same contract.
+Tauren uses a normalized `AgentClient` contract (`src/agent/clientTypes.ts`) for chat orchestration. `SbxClient` (`src/sbx/sbxClient.ts`) is the only production implementation, and unit tests inject lightweight in-memory fakes against the same interface.
 
-Pi SDK loading, event mapping, and bridge code live under `src/sdk/` and `src/pi/`. Kward RPC transport and protocol adaptation live under `src/kward/`. Shared Tauren-facing backend types live under `src/agent/`.
+Sandbox provisioning, `pi-sbx command` evaluation, SSH transport, and protocol validation live under `src/sbx/`. Shared Pi-compatible event and message helpers live under `src/pi/`, and shared Tauren-facing backend types live under `src/agent/`.
 
-Do not reintroduce `pi --mode rpc` for the main chat UI. The SDK transport is the supported Pi architecture.
+See [ADR 0006](../decisions/0006-tightly-couple-with-pi-sbx.md) for why Tauren runs exclusively through `pi-sbx` and Docker Sandboxes.
 
 ## Diff lifecycle
 
@@ -78,12 +78,7 @@ backend-specific behavior remain local. Do not copy helpers between projects. Th
 
 ## Sandbox UI and rendering flow
 
-The sketch below shows the SBX UI path. The standalone server side is implemented;
-the concrete per-client SSH transport and lifecycle service are implemented,
-with the real-SBX inspection schema still an explicit verification gap (see
-[Sandbox lifecycle](./sbx-lifecycle.md)). The **Docker Sandboxes** backend selection uses the
-[Sandbox AgentClient adapter](./sbx-client.md). The existing
-in-process Pi backend continues to render without crossing a sandbox boundary.
+The sketch below shows how Tauren renders Pi tool results and extension UI across the SSH boundary. `SbxClient` connects to the in-sandbox server over framed JSON-RPC using `SandboxLifecycle` and `SbxSshTransport`; see [Sandbox lifecycle and SSH transport](./sbx-lifecycle.md) and [Sandbox AgentClient adapter](./sbx-client.md) for details.
 
 ```text
                     shared/ — @tauren/shared
@@ -99,10 +94,10 @@ in-process Pi backend continues to render without crossing a sandbox boundary.
  ┌──────────────────────────────┐   ┌─────────────────────────────────┐
  │ Sandbox                      │   │ Tauren / VS Code host           │
  │                              │   │                                 │
- │ Pi SDK + Pi extensions       │   │ Existing in-process Pi backend  │
- │   │                          │   │ uses the same shared helpers    │
+ │ Pi SDK + Pi extensions       │   │ SbxClient + SbxExtensionUiBridge│
+ │   │                          │   │                                 │
  │   ├─ Tool/message callbacks  │   │                                 │
- │   │    → shared renderer     │   │ SBX host adapter                │
+ │   │    → shared renderer     │   │                                 │
  │   │    → transcript DTOs ────┼──►│   → transcript presentation     │
  │   │                          │   │                                 │
  │   └─ ctx.ui calls            │   │                                 │
@@ -153,14 +148,11 @@ separate implementations.
 - Extension host TypeScript compiles to `out/`.
 - Shared Node helpers compile to `shared/dist/cjs` and `shared/dist/esm`.
 - Browser webview bundle outputs to `resources/webview/chat.js`.
-- The extension-host SDK runtime bundle outputs to `resources/pi-sdk-runtime/sdk/piSdkBundle.mjs` with peer shims under `resources/pi-sdk-runtime/sdk/node_modules/`; this is not the sandbox runtime.
-- SBX server mixin builds to `resources/generated-sbx-kit/`, with only bundled
-  server/shared/JSON-RPC code under `files/home/.tauren/server/`. Its entrypoints
+- The SBX server mixin builds to `resources/generated-sbx-kit/`, with only bundled
+  server, shared, and JSON-RPC code under `files/home/.tauren/server/`. Its entrypoints
   are `dist/main.js` and the installed-Pi resolver `dist/sandboxPi.js`; no second
-  SDK runtime, SDK assets, Jiti, or extension peer shims are packaged there. The
-  rendered default sandbox descriptor is separate at
-  `resources/generated-sbx-sandbox/spec.yaml`. Production Pi kits remain v2;
-  the disposable shell-test kits remain v3.
+  SDK runtime, SDK assets, Jiti, extension peer shims, or standalone sandbox kit
+  are packaged into the VSIX.
 - Documentation builds to `docs/.vitepress/dist/`, which is ignored.
 
 ### Sandbox Pi ownership
@@ -184,6 +176,6 @@ and verifies missing/incompatible Pi failures and real SDK behavior.
 
 ## Design rule
 
-Keep ownership boundaries clear. Extension-host code should own VS Code integration, browser code should own DOM interaction, and the selected backend should remain the source of truth for agent runtime behavior.
+Keep ownership boundaries clear. Extension-host code owns VS Code integration, browser code owns DOM interaction, and Pi inside the Docker Sandbox remains the source of truth for agent runtime behavior.
 
-Controller and UI code should depend on `AgentClient`/`AgentEvent` rather than concrete Pi or Kward protocol shapes. Pi and Kward protocol adapters should normalize backend-specific events before they leave the adapter.
+Controller and UI code depend on `AgentClient` and `AgentEvent` rather than concrete wire shapes, so `SbxClient` normalizes sandbox events before they reach the controller and tests can inject lightweight fake clients.

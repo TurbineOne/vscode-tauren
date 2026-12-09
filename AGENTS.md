@@ -26,10 +26,10 @@ Before architecture or integration work, read the relevant development docs:
 - Diff lifecycle: `docs/development/diff-lifecycle.md`
 - Release flow: `docs/development/release.md`
 
-For Pi SDK docs, prefer local package docs before web links:
+For Pi SDK docs, prefer local package docs under `sandbox-server/` before web links:
 
-- Docs: `node_modules/@earendil-works/pi-coding-agent/docs/`
-- Examples: `node_modules/@earendil-works/pi-coding-agent/examples/`
+- Docs: `sandbox-server/node_modules/@earendil-works/pi-coding-agent/docs/`
+- Examples: `sandbox-server/node_modules/@earendil-works/pi-coding-agent/examples/`
 - Start with `docs/index.md`.
 - For transport work, read `docs/sdk.md`, `docs/rpc.md`, `docs/json.md`, and related cross-references.
 - Use GitHub docs only as a fallback when local docs are unavailable or stale.
@@ -38,14 +38,14 @@ For Pi SDK docs, prefer local package docs before web links:
 
 - Keep changes small and scoped. Do not refactor unrelated code.
 - `src/extension.ts` should stay a thin activation shell for commands/views.
-- Tauren runs Pi through the bundled in-process SDK runtime. Do not reintroduce `pi --mode rpc`, `pi -p` / `--print`, or `pi --mode json` for the main chat UI.
-- Keep chat orchestration behind the normalized `AgentClient` contract; Pi SDK and Kward adapters implement its current Pi-compatible shape.
-- Pi is the source of truth for runtime state: models, settings, sessions, tools, tree navigation, extensions, skills, prompts, and themes.
-- Prefer the first VS Code workspace folder as Pi runtime `cwd`. If no workspace is available, Tauren may fall back to the user home directory unless workspace mutation rejection requires a workspace.
+- Tauren is a `pi-sbx`-only extension. It resolves sandbox configuration via `pi-sbx command` (with optional verbatim arguments from `tauren.piSbx.commandArgs`) and communicates with the in-sandbox server over SSH JSON-RPC through `SbxClient`. Do not reintroduce an in-process Pi SDK bundle, `pi --mode rpc`, `pi -p` / `--print`, or `pi --mode json` for the main chat UI.
+- Keep chat orchestration behind the normalized `AgentClient` contract in `src/agent/clientTypes.ts`; `SbxClient` is the only production implementation, and unit tests inject lightweight in-memory fakes.
+- Pi inside the sandbox is the source of truth for runtime state: models, settings, sessions, tools, tree navigation, extensions, skills, prompts, and themes.
+- Require an open, trusted local workspace folder as the sandbox `cwd`. Do not fall back to the user home directory for sandbox sessions.
 - Preserve default Pi tool/session behavior unless the user explicitly asks for safer or ephemeral behavior.
-- Keep Pi prompt input source set to the upstream literal `"rpc"` in `PiSdkClient` unless Pi exposes a better IDE/SDK source; this preserves compatibility with extensions that branch on `event.source`.
+- Keep Pi prompt input source set to the upstream literal `"rpc"` in `sandbox-server` unless Pi exposes a better IDE/SDK source; this preserves compatibility with extensions that branch on `event.source`.
 - Restore sidebar history from Pi `getMessages()` after reconnecting to a persisted `sessionFile`; do not treat locally cached transcript as the session source of truth.
-- Keep Tauren's rendered transcript state in memory; persisted history comes from Pi session files.
+- Keep Tauren's rendered transcript state in memory; persisted history comes from Pi session files in the resolved sandbox session store.
 - Running background sessions should stay alive; inactive idle sessions may be disposed by the session manager retention limits.
 
 ## UI Constraints
@@ -67,13 +67,14 @@ For Pi SDK docs, prefer local package docs before web links:
 
 ## Extension UI Bridge
 
-- `src/extensionUi/` owns Tauren-side Pi extension UI hosts, widget/footer/custom UI rendering helpers, and shared adapter types.
-- `src/sdk/extensionUiBridge.ts` maps Pi extension UI intent into Tauren/VS Code/webview surfaces.
+- `src/extensionUi/` owns Tauren-side Pi extension UI hosts, widget/footer/custom UI rendering helpers, the SSH reverse-RPC bridge (`src/extensionUi/sbxExtensionUi.ts`), and shared adapter types.
+- `sandbox-server/` adapts Pi extension UI calls into JSON-RPC requests and notifications over the SSH pipe.
 - Keep Pi extensions runtime-agnostic; do not make plugins depend on VS Code-specific behavior.
 
 ## Packaging / Dependencies
 
-- `@earendil-works/pi-coding-agent` is a build-time `devDependency`; bundled runtime assets are generated into `resources/pi-sdk-runtime`, including the SDK bundle at `resources/pi-sdk-runtime/sdk/piSdkBundle.mjs` and its peer shims under `resources/pi-sdk-runtime/sdk/node_modules`.
+- `@earendil-works/pi-coding-agent` is pinned in `sandbox-server/` and `shared/` for server compilation and tests; the extension host does not bundle an in-process Pi SDK runtime.
+- `scripts/build-sandbox-kit.js` stages only the server mixin (`resources/sbx-kit/mixin.yaml`) into `resources/generated-sbx-kit/`. Opt-in real-SBX tests use the test-only fixture in `scripts/fixtures/sbx-test-sandbox/spec.yaml`, which is never packaged into the VSIX.
 - Shiki and `vscode-shiki-bridge` are runtime dependencies because highlighting runs in the extension host.
 - `.vscodeignore` must not exclude runtime dependencies needed by the packaged VSIX.
 - Browser-only libraries should not become runtime dependencies unless extension-host code imports them.
