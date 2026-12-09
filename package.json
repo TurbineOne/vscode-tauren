@@ -402,43 +402,23 @@
       "title": "Tauren",
       "type": "object",
       "properties": {
-        "tauren.sbx.commandProvider": {
-          "type": "object",
-          "default": {
-            "executable": "/usr/bin/printf",
-            "args": [
-              "%s\n",
-              "{\"version\":1,\"command\":[\"sbx\",\"create\"],\"agent\":\"@tauren/bundled-pi-kit\",\"workspaces\":[],\"options\":{\"no-input\":true}}"
-            ]
+        "tauren.piSbx.commandArgs": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
           },
-          "description": "Host executable and arguments that print a version 1 Docker Sandboxes command specification as JSON, such as `pi-sbx command`. Values defined by the provider, including `options.name` and `options.env.PI_CODING_AGENT_SESSION_DIR`, are used instead of Tauren's generated defaults. The default prints the specification for the bundled Pi sandbox kit (`@tauren/bundled-pi-kit`). The provider runs only in a trusted workspace, without a shell.",
-          "required": [
-            "executable",
-            "args"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "executable": {
-              "type": "string",
-              "minLength": 1
-            },
-            "args": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
+          "description": "Additional arguments appended to `pi-sbx command` when resolving the Docker Sandboxes specification. Each array entry is passed verbatim without shell parsing in a trusted workspace."
         },
-        "tauren.sbx.storageRoot": {
+        "tauren.piSbx.storageRoot": {
           "type": "string",
           "default": "~/.tauren",
-          "description": "Default host directory for Docker Sandboxes sessions when the command provider does not define `PI_CODING_AGENT_SESSION_DIR`. Use an absolute POSIX path or a path starting with ~/."
+          "description": "Default host directory for Docker Sandboxes sessions when `pi-sbx command` does not define `PI_CODING_AGENT_SESSION_DIR`. Use an absolute POSIX path or a path starting with ~/."
         },
-        "tauren.sbx.sandboxName": {
+        "tauren.piSbx.sandboxName": {
           "type": "string",
           "default": "",
-          "description": "Docker sandbox name override. Leave empty to use `options.name` from the command provider or derive the name from the workspace folder. An override must be 1–63 ASCII letters, digits, underscores, dots, or hyphens, start with a letter or digit, and not end with .sbx."
+          "description": "Docker sandbox name override. Leave empty to use `options.name` from `pi-sbx command` or derive the name from the workspace folder. An override must be 1–63 ASCII letters, digits, underscores, dots, or hyphens, start with a letter or digit, and not end with .sbx."
         },
         "tauren.outputColors": {
           "type": "boolean",

@@ -1,13 +1,16 @@
 import * as assert from 'node:assert/strict';
 import { watch } from 'node:fs';
-import { access, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
+  buildPiSbxCommandProvider,
   buildSbxCreateArgv,
   defaultCommandProvider,
   parseCommandProviderResponse,
+  PI_SBX_EXECUTABLE,
   runCommandProvider,
+  runPiSbxCommand,
   validateCommandProviderSpec,
   type CommandProviderConfiguration,
   type PiSbxCommandSpecV1,
@@ -163,6 +166,34 @@ suite('sbx command provider', () => {
     test('rejects non-finite numeric options from programmatic callers', () => {
       assert.throws(() => validateCommandProviderSpec({ ...validSpec(), options: { cpus: Number.NaN } }), /numeric option/);
       assert.throws(() => validateCommandProviderSpec({ ...validSpec(), options: { cpus: Number.POSITIVE_INFINITY } }), /numeric option/);
+    });
+  });
+
+  suite('pi-sbx command builder', () => {
+    test('builds pi-sbx command with no extra arguments by default', () => {
+      assert.deepStrictEqual(buildPiSbxCommandProvider(), {
+        executable: PI_SBX_EXECUTABLE,
+        args: ['command']
+      });
+      assert.deepStrictEqual(buildPiSbxCommandProvider([]), {
+        executable: 'pi-sbx',
+        args: ['command']
+      });
+    });
+
+    test('appends configured arguments verbatim after command', () => {
+      const configured = ['--profile', 'dev & test', '', '$(literal)'];
+      const provider = buildPiSbxCommandProvider(configured);
+      assert.deepStrictEqual(provider, {
+        executable: 'pi-sbx',
+        args: ['command', '--profile', 'dev & test', '', '$(literal)']
+      });
+      configured.push('--mutated');
+      assert.deepStrictEqual(provider.args, ['command', '--profile', 'dev & test', '', '$(literal)']);
+    });
+
+    test('rejects NUL characters in command arguments', () => {
+      assert.throws(() => buildPiSbxCommandProvider(['--profile', 'bad\0arg']), /without NUL/);
     });
   });
 
@@ -332,6 +363,50 @@ suite('sbx command provider', () => {
       const controller = new AbortController();
       controller.abort();
       await assert.rejects(runCommandProvider(configuration, options({ signal: controller.signal })), /cancelled/);
+      await assert.rejects(access(sentinel), { code: 'ENOENT' });
+    });
+
+    test('runPiSbxCommand runs pi-sbx command with empty args and appends configured args verbatim without shell parsing', async () => {
+      const fakeBin = path.join(workspace, 'fake-bin');
+      await mkdir(fakeBin, { recursive: true });
+      const sentinel = path.join(workspace, 'pi-sbx-shell-sentinel');
+      const fakePiSbx = path.join(fakeBin, 'pi-sbx');
+      await writeFile(
+        fakePiSbx,
+        `#!${process.execPath}\n`
+        + `process.stdout.write(JSON.stringify({\n`
+        + `  version: 1,\n`
+        + `  command: ['sbx', 'create'],\n`
+        + `  agent: '/kit',\n`
+        + `  workspaces: [process.cwd()],\n`
+        + `  options: { label: JSON.stringify(process.argv.slice(2)) }\n`
+        + `}));\n`,
+        { mode: 0o755 }
+      );
+      const env = { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ''}` };
+
+      const emptyResult = await runPiSbxCommand([], options({ env }));
+      assert.strictEqual(emptyResult.response.options.label, JSON.stringify(['command']));
+
+      const configuredArgs = ['--profile', 'two words', '', `; touch "${sentinel}"`, `$(touch "${sentinel}")`];
+      const configuredResult = await runPiSbxCommand(configuredArgs, options({ env }));
+      assert.strictEqual(configuredResult.response.options.label, JSON.stringify(['command', ...configuredArgs]));
+      await assert.rejects(access(sentinel), { code: 'ENOENT' });
+    });
+
+    test('runPiSbxCommand rejects untrusted workspaces before spawning pi-sbx', async () => {
+      const fakeBin = path.join(workspace, 'fake-bin-untrusted');
+      await mkdir(fakeBin, { recursive: true });
+      const sentinel = path.join(workspace, 'pi-sbx-executed');
+      const fakePiSbx = path.join(fakeBin, 'pi-sbx');
+      await writeFile(
+        fakePiSbx,
+        `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(sentinel)}, 'executed');\n`,
+        { mode: 0o755 }
+      );
+      const env = { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ''}` };
+
+      await assert.rejects(runPiSbxCommand(['--profile', 'dev'], options({ workspaceTrusted: false, env })), /Trust this workspace/);
       await assert.rejects(access(sentinel), { code: 'ENOENT' });
     });
 

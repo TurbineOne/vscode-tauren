@@ -82,6 +82,13 @@ async function createFixture(mode = 'real') {
     workspace, storageRoot: path.join(directory, 'storage'), sandboxName: 'sbx-client-fixture',
     extensionDirectory: root, workspaceTrusted: true, clientVersion: '1.10.0',
     expectedServerVersion: '0.0.0', expectedPiVersion: '1.5.1',
+    commandProvider: async () => ({
+      version: 1,
+      command: ['sbx', 'create'],
+      agent: 'fixture-kit',
+      workspaces: [],
+      options: { 'no-input': true }
+    }),
     sshExecutable: process.execPath,
     sshArgs: [launcher, directory, main, mode, require.resolve('@tauren/shared/sbx/protocol')],
     timeouts: { startup: 10_000, handshake: 15_000, shutdown: 500, command: 2000 },

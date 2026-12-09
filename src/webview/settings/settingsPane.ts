@@ -38,6 +38,13 @@ export class SettingsPaneController {
         return;
       }
 
+      const argListButton = target?.closest<HTMLButtonElement>('[data-arg-list-action]') ?? null;
+
+      if (argListButton) {
+        this.handleArgListAction(argListButton);
+        return;
+      }
+
       const button = target?.closest<HTMLButtonElement>('[data-settings-section]') ?? null;
 
       if (!button) {
@@ -105,6 +112,13 @@ export class SettingsPaneController {
   }
 
   private handleSettingsKeydown(event: KeyboardEvent): void {
+    if (event.target instanceof HTMLInputElement && event.target.dataset.argListNew && event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.addArgListItem(event.target.dataset.argListNew, event.target);
+      return;
+    }
+
     if (!(event.target instanceof HTMLElement) || !event.target.matches('[data-settings-section]')) {
       return;
     }
@@ -140,6 +154,15 @@ export class SettingsPaneController {
 
     if (target instanceof HTMLInputElement && target.dataset.scopedModelId) {
       this.handleScopedModelsToggle(target);
+      return;
+    }
+
+    if (target instanceof HTMLInputElement && target.dataset.argListNew) {
+      return;
+    }
+
+    if (target instanceof HTMLInputElement && target.dataset.argListInput) {
+      this.handleArgListEdit(target);
       return;
     }
 
@@ -241,6 +264,71 @@ export class SettingsPaneController {
 
   private postScopedModelsUpdate(enabledModelIds: string[]): void {
     this.options.postMessage({ type: 'updateSetting', settingId: 'enabledModels', value: enabledModelIds });
+  }
+
+  private getStringListValue(settingId: string): string[] {
+    const definition = settingDefinitions.find((item) => item.id === settingId) as SettingDefinition | undefined;
+    if (!definition || definition.control !== 'stringList') {
+      return [];
+    }
+    const raw = getSettingValue(definition, this.options.getState());
+    return Array.isArray(raw) ? [...raw] : [];
+  }
+
+  private handleArgListAction(button: HTMLButtonElement): void {
+    const settingId = button.dataset.settingId;
+    const action = button.dataset.argListAction;
+    if (!settingId || !action) {
+      return;
+    }
+
+    if (action === 'add') {
+      const container = button.closest<HTMLElement>('[data-arg-list-setting]');
+      const input = container?.querySelector<HTMLInputElement>('[data-arg-list-new]') ?? null;
+      if (input) {
+        this.addArgListItem(settingId, input);
+      }
+      return;
+    }
+
+    if (action === 'remove') {
+      const index = Number.parseInt(button.dataset.argIndex ?? '', 10);
+      const current = this.getStringListValue(settingId);
+      if (!Number.isInteger(index) || index < 0 || index >= current.length) {
+        return;
+      }
+      const next = current.filter((_, itemIndex) => itemIndex !== index);
+      this.options.postMessage({ type: 'updateSetting', settingId, value: next });
+    }
+  }
+
+  private addArgListItem(settingId: string, input: HTMLInputElement): void {
+    if (input.value.length === 0) {
+      input.focus();
+      return;
+    }
+
+    const current = this.getStringListValue(settingId);
+    const next = [...current, input.value];
+    input.value = '';
+    this.options.postMessage({ type: 'updateSetting', settingId, value: next });
+  }
+
+  private handleArgListEdit(input: HTMLInputElement): void {
+    const settingId = input.dataset.argListInput;
+    const index = Number.parseInt(input.dataset.argIndex ?? '', 10);
+    if (!settingId || !Number.isInteger(index)) {
+      return;
+    }
+
+    const current = this.getStringListValue(settingId);
+    if (index < 0 || index >= current.length) {
+      return;
+    }
+
+    const next = [...current];
+    next[index] = input.value;
+    this.options.postMessage({ type: 'updateSetting', settingId, value: next });
   }
 
   private rerenderSettingsSection(): void {
@@ -531,6 +619,11 @@ export class SettingsPaneController {
       return wrapper;
     }
 
+    if (definition.control === 'stringList') {
+      wrapper.append(this.createStringListControl(definition, Array.isArray(value) ? value : []));
+      return wrapper;
+    }
+
     if (definition.control === 'scopedModels') {
       wrapper.append(this.createScopedModelsControl(state));
       return wrapper;
@@ -552,6 +645,82 @@ export class SettingsPaneController {
 
     wrapper.append(list);
     return wrapper;
+  }
+
+  private createStringListControl(definition: SettingDefinition, values: string[]): HTMLElement {
+    const container = document.createElement('div');
+    container.className = 'settings-surface__arg-list';
+    container.dataset.argListSetting = definition.id;
+
+    if (definition.id === 'tauren.piSbx.commandArgs') {
+      const preview = document.createElement('div');
+      preview.className = 'settings-surface__arg-preview';
+      const prefix = document.createElement('code');
+      prefix.className = 'settings-surface__arg-prefix';
+      prefix.textContent = 'pi-sbx command';
+      preview.append(prefix);
+      for (const entry of values) {
+        const token = document.createElement('code');
+        token.className = 'settings-surface__arg-token';
+        token.textContent = entry === '' ? '""' : entry;
+        preview.append(token);
+      }
+      container.append(preview);
+    }
+
+    if (values.length > 0) {
+      const list = document.createElement('div');
+      list.className = 'settings-surface__arg-items';
+      values.forEach((entry, index) => {
+        const row = document.createElement('div');
+        row.className = 'settings-surface__arg-row';
+
+        const input = document.createElement('input');
+        input.className = 'settings-surface__text';
+        input.type = 'text';
+        input.value = entry;
+        input.dataset.argListInput = definition.id;
+        input.dataset.argIndex = String(index);
+        input.setAttribute('aria-label', `Argument ${index + 1}`);
+        input.disabled = definition.readOnly === true;
+
+        const removeButton = document.createElement('button');
+        removeButton.className = 'settings-surface__button settings-surface__button--compact';
+        removeButton.type = 'button';
+        removeButton.textContent = 'Remove';
+        removeButton.dataset.argListAction = 'remove';
+        removeButton.dataset.settingId = definition.id;
+        removeButton.dataset.argIndex = String(index);
+        removeButton.setAttribute('aria-label', `Remove argument ${index + 1}`);
+        removeButton.disabled = definition.readOnly === true;
+
+        row.append(input, removeButton);
+        list.append(row);
+      });
+      container.append(list);
+    }
+
+    const addRow = document.createElement('div');
+    addRow.className = 'settings-surface__arg-add';
+    const newInput = document.createElement('input');
+    newInput.className = 'settings-surface__text';
+    newInput.type = 'text';
+    newInput.placeholder = 'Add argument (e.g. --profile)';
+    newInput.dataset.argListNew = definition.id;
+    newInput.setAttribute('aria-label', 'New argument');
+    newInput.disabled = definition.readOnly === true;
+
+    const addButton = document.createElement('button');
+    addButton.className = 'settings-surface__button settings-surface__button--compact';
+    addButton.type = 'button';
+    addButton.textContent = 'Add';
+    addButton.dataset.argListAction = 'add';
+    addButton.dataset.settingId = definition.id;
+    addButton.disabled = definition.readOnly === true;
+
+    addRow.append(newInput, addButton);
+    container.append(addRow);
+    return container;
   }
 
   private createScopedModelsControl(state: WebviewState): HTMLElement {

@@ -20,7 +20,7 @@ export interface SandboxCommandConfiguration {
   sandboxKitDirectory?: string;
   storageRoot?: string;
   homeDirectory?: string;
-  /** Optional explicit sandbox name override (tauren.sbx.sandboxName). Overrides options.name when defined. */
+  /** Optional explicit sandbox name override (tauren.piSbx.sandboxName). Overrides options.name when defined. */
   sandboxName?: string;
   /** Optional fallback session directory when options.env.PI_CODING_AGENT_SESSION_DIR is not set. */
   sessionDirectory?: string;

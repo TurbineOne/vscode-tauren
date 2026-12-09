@@ -15,7 +15,7 @@ suite('Settings registry', () => {
     );
     assert.deepStrictEqual(
       getSettingsForSection('runtime').map((setting) => setting.id),
-      ['tauren.sbx.storageRoot', 'tauren.sbx.sandboxName', 'defaultProvider', 'defaultModel', 'defaultThinkingLevel', 'hideThinkingBlock', 'quietStartup', 'compaction.enabled', 'retry.enabled', 'steeringMode', 'followUpMode']
+      ['tauren.piSbx.commandArgs', 'tauren.piSbx.storageRoot', 'tauren.piSbx.sandboxName', 'defaultProvider', 'defaultModel', 'defaultThinkingLevel', 'hideThinkingBlock', 'quietStartup', 'compaction.enabled', 'retry.enabled', 'steeringMode', 'followUpMode']
     );
     assert.ok(
       !settingsSections.some((section) => (section.id as string) === 'login'),
@@ -72,5 +72,12 @@ suite('Settings registry', () => {
     assert.strictEqual(normalizeSettingValue('tauren.customUiTheme', 'matrix'), 'matrix');
     assert.strictEqual(normalizeSettingValue('tauren.customUiTheme', 'random'), undefined);
     assert.strictEqual(normalizeSettingValue('enabledModels', ['gpt-*', ' claude-* '])?.toString(), 'gpt-*,claude-*');
+    assert.deepStrictEqual(
+      normalizeSettingValue('tauren.piSbx.commandArgs', ['--profile', ' dev & test ', '']),
+      ['--profile', ' dev & test ', '']
+    );
+    assert.strictEqual(normalizeSettingValue('tauren.piSbx.commandArgs', '--profile dev'), undefined);
+    assert.strictEqual(normalizeSettingValue('tauren.piSbx.commandArgs', ['ok', 42]), undefined);
+    assert.strictEqual(normalizeSettingValue('tauren.piSbx.commandArgs', ['ok', 'bad\0arg']), undefined);
   });
 });

@@ -111,15 +111,15 @@ Implement the change in six small, independently verifiable increments. Run `npm
 - ~~Update `src/controller/changelogReader.ts` to read and format only Tauren's `CHANGELOG.md`.~~
 - ~~**Test gate:** `npm run compile` and `npm test` pass; Settings Face tests confirm the `login` section is gone and `/changelog` renders Tauren's changelog cleanly.~~
 
-### 4. Hardcode `pi-sbx command` and migrate settings to `tauren.piSbx.*`
+### ~~4. Hardcode `pi-sbx command` and migrate settings to `tauren.piSbx.*`~~
 
-Replace the generic command provider with a hardcoded `pi-sbx command` invocation and move all sandbox settings to `tauren.piSbx.*`.
+~~Replace the generic command provider with a hardcoded `pi-sbx command` invocation and move all sandbox settings to `tauren.piSbx.*`.~~
 
-- Replace `tauren.sbx.commandProvider`, `tauren.sbx.sandboxName`, and `tauren.sbx.storageRoot` in `package.json`, `src/settings/settingsRegistry.ts`, and `src/settings/taurenSettings.ts` with `tauren.piSbx.commandArgs` (`string[]`, default `[]`), `tauren.piSbx.sandboxName` (`string`, default `""`), and `tauren.piSbx.storageRoot` (`string`, default `"~/.tauren"`).
-- Update `src/sbx/commandProvider.ts`, `src/sbx/extensionClient.ts`, and `src/sbx/lifecycle.ts` so Tauren always invokes `{ executable: 'pi-sbx', args: ['command', ...commandArgs] }` with `shell: false` in a trusted workspace, while keeping the `commandProvider` function injection seam in `SandboxLifecycleOptions` for unit tests.
-- Add `tauren.piSbx.commandArgs`, `tauren.piSbx.sandboxName`, and `tauren.piSbx.storageRoot` to the Settings Face (`src/webview/settings/settingsPane.ts`, `src/settings/taurenSettings.ts`, `src/webviewProtocol/types.ts`) so users can edit `pi-sbx command` arguments directly from the sidebar.
-- Update `src/test/suite/taurenSettings.test.ts`, `src/test/suite/sbxCommandProvider.test.ts`, `src/test/suite/sbxLifecycle.test.ts`, and `src/test/suite/settingsRegistry.test.ts` to cover the new settings and hardcoded invocation.
-- **Test gate:** `npm run compile` and `npm test` pass; unit tests verify that empty `commandArgs` runs `pi-sbx command`, configured args are appended verbatim without shell parsing, and untrusted workspaces are rejected before spawning `pi-sbx`.
+- ~~Replace `tauren.sbx.commandProvider`, `tauren.sbx.sandboxName`, and `tauren.sbx.storageRoot` in `package.json`, `src/settings/settingsRegistry.ts`, and `src/settings/taurenSettings.ts` with `tauren.piSbx.commandArgs` (`string[]`, default `[]`), `tauren.piSbx.sandboxName` (`string`, default `""`), and `tauren.piSbx.storageRoot` (`string`, default `"~/.tauren"`).~~
+- ~~Update `src/sbx/commandProvider.ts`, `src/sbx/extensionClient.ts`, and `src/sbx/lifecycle.ts` so Tauren always invokes `{ executable: 'pi-sbx', args: ['command', ...commandArgs] }` with `shell: false` in a trusted workspace, while keeping the `commandProvider` function injection seam in `SandboxLifecycleOptions` for unit tests.~~
+- ~~Add `tauren.piSbx.commandArgs`, `tauren.piSbx.sandboxName`, and `tauren.piSbx.storageRoot` to the Settings Face (`src/webview/settings/settingsPane.ts`, `src/settings/taurenSettings.ts`, `src/webviewProtocol/types.ts`) so users can edit `pi-sbx command` arguments directly from the sidebar.~~
+- ~~Update `src/test/suite/taurenSettings.test.ts`, `src/test/suite/sbxCommandProvider.test.ts`, `src/test/suite/sbxLifecycle.test.ts`, and `src/test/suite/settingsRegistry.test.ts` to cover the new settings and hardcoded invocation.~~
+- ~~**Test gate:** `npm run compile` and `npm test` pass; unit tests verify that empty `commandArgs` runs `pi-sbx command`, configured args are appended verbatim without shell parsing, and untrusted workspaces are rejected before spawning `pi-sbx`.~~
 
 ### 5. Remove the bundled standalone sandbox kit and switch real-SBX tests to a test-only fixture
 

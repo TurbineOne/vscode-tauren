@@ -7,7 +7,7 @@ import { createConfiguredAgentClient } from '../../taurenChatViewProvider';
 import { resolveSbxWorkspace } from '../../sbx/extensionClient';
 import { SbxClient } from '../../sbx/sbxClient';
 import { createCancellingExtensionUi } from '../../extensionUi/types';
-import { affectsAnyTaurenExtensionSetting, affectsAnyTaurenSetting, getSbxSettings, getTaurenSettingValues } from '../../settings/taurenSettings';
+import { affectsAnyTaurenExtensionSetting, affectsAnyTaurenSetting, getSbxSettings, getTaurenSettingValues, updateTaurenSetting } from '../../settings/taurenSettings';
 import { settingDefinitions } from '../../settings/settingsRegistry';
 
 suite('Tauren settings', () => {
@@ -28,30 +28,37 @@ suite('Tauren settings', () => {
     } finally { first.dispose(); second.dispose(); }
   });
 
-  test('uses the SBX defaults without an explicit provider or name', async () => {
-    await withGlobalSettings({ 'sbx.commandProvider': undefined, 'sbx.storageRoot': undefined, 'sbx.sandboxName': '' }, () => {
-      const declaredDefault = vscode.workspace.getConfiguration('tauren').inspect('sbx.commandProvider')?.defaultValue;
-      assert.ok(declaredDefault);
-      assert.deepStrictEqual(getSbxSettings(), { provider: declaredDefault, storageRoot: '~/.tauren' });
+  test('uses the pi-sbx defaults without explicit arguments or sandbox name', async () => {
+    await withGlobalSettings({ 'piSbx.commandArgs': undefined, 'piSbx.storageRoot': undefined, 'piSbx.sandboxName': '' }, () => {
+      assert.deepStrictEqual(getSbxSettings(), { commandArgs: [], storageRoot: '~/.tauren' });
     });
   });
 
-  test('preserves provider executable and argument boundaries', async () => {
-    const provider = { executable: '/some path/my-provider', args: ['--profile', 'dev & test', '', '$(literal)'] };
-    await withGlobalSettings({ 'sbx.commandProvider': provider, 'sbx.storageRoot': '~/session data', 'sbx.sandboxName': 'test-1' }, () => {
-      assert.deepStrictEqual(getSbxSettings(), { provider, storageRoot: '~/session data', sandboxName: 'test-1' });
+  test('preserves pi-sbx argument boundaries without shell parsing', async () => {
+    const commandArgs = ['--profile', 'dev & test', '', '$(literal)'];
+    await withGlobalSettings({ 'piSbx.commandArgs': commandArgs, 'piSbx.storageRoot': '~/session data', 'piSbx.sandboxName': 'test-1' }, () => {
+      assert.deepStrictEqual(getSbxSettings(), { commandArgs, storageRoot: '~/session data', sandboxName: 'test-1' });
+      assert.deepStrictEqual(getTaurenSettingValues()['tauren.piSbx.commandArgs'], commandArgs);
     });
   });
 
-  test('resolves SBX workspace session store and sandbox name from the configured command provider', async () => {
+  test('saves tauren.piSbx.commandArgs as a string array through updateTaurenSetting', async () => {
+    await withGlobalSettings({ 'piSbx.commandArgs': [] }, async () => {
+      await updateTaurenSetting('tauren.piSbx.commandArgs', ['--profile', 'two words']);
+      assert.deepStrictEqual(getSbxSettings().commandArgs, ['--profile', 'two words']);
+    });
+  });
+
+  test('resolves SBX workspace session store and sandbox name via pi-sbx command', async () => {
     const extensionRoot = path.resolve(__dirname, '../../..');
     const tempRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'tauren-sbx-settings-')));
     try {
       const workspace = path.join(tempRoot, 'My Workspace');
+      const fakeBin = path.join(tempRoot, 'bin');
       const providerAgents = path.join(tempRoot, 'pi-sbx', 'agents');
       const providerSessions = path.join(tempRoot, 'pi-sbx', 'sessions');
       const providerKit = path.join(tempRoot, 'pi-sbx', 'kit');
-      await Promise.all([workspace, providerAgents, providerSessions, providerKit].map(dir => fs.mkdir(dir, { recursive: true })));
+      await Promise.all([workspace, fakeBin, providerAgents, providerSessions, providerKit].map(dir => fs.mkdir(dir, { recursive: true })));
 
       const providerSpec = {
         version: 1,
@@ -67,18 +74,25 @@ suite('Tauren settings', () => {
           }
         }
       };
-      const provider = {
-        executable: process.execPath,
-        args: ['-e', `process.stderr.write('staging ready\\n'); process.stdout.write(${JSON.stringify(`${JSON.stringify(providerSpec)}\n`)});`]
-      };
+      const argsRecordPath = path.join(tempRoot, 'argv.json');
+      const fakePiSbx = path.join(fakeBin, 'pi-sbx');
+      await fs.writeFile(
+        fakePiSbx,
+        `#!${process.execPath}\n`
+        + `require('node:fs').writeFileSync(${JSON.stringify(argsRecordPath)}, JSON.stringify(process.argv.slice(2)));\n`
+        + `process.stderr.write('staging ready\\n');\n`
+        + `process.stdout.write(${JSON.stringify(`${JSON.stringify(providerSpec)}\n`)});\n`,
+        { mode: 0o755 }
+      );
       const diagnostics: string[] = [];
+      const testEnv = { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ''}` };
 
       await withGlobalSettings({
-        'sbx.commandProvider': provider,
-        'sbx.storageRoot': path.join(tempRoot, 'unused-tauren-store'),
-        'sbx.sandboxName': ''
+        'piSbx.commandArgs': ['--profile', 'dev & test'],
+        'piSbx.storageRoot': path.join(tempRoot, 'unused-tauren-store'),
+        'piSbx.sandboxName': ''
       }, async () => {
-        const resolved = await resolveSbxWorkspace(workspace, extensionRoot, text => diagnostics.push(text));
+        const resolved = await resolveSbxWorkspace(workspace, extensionRoot, text => diagnostics.push(text), testEnv);
         assert.strictEqual(resolved.workspace, workspace);
         assert.strictEqual(resolved.sandboxName, 'Custom_From.Provider');
         assert.strictEqual(resolved.sessionDirectory, providerSessions);
@@ -87,20 +101,24 @@ suite('Tauren settings', () => {
           PI_CODING_AGENT_SESSION_DIR: providerSessions
         });
         assert.deepStrictEqual(diagnostics, ['staging ready\n']);
+        assert.deepStrictEqual(
+          JSON.parse(await fs.readFile(argsRecordPath, 'utf8')),
+          ['command', '--profile', 'dev & test']
+        );
       });
     } finally {
       await fs.rm(tempRoot, { recursive: true, force: true });
     }
   });
 
-  test('reports malformed SBX settings only when read for SBX', async () => {
+  test('reports malformed pi-sbx settings only when read for SBX', async () => {
     const malformed = [
-      ['sbx.commandProvider', 'provider --profile dev'],
-      ['sbx.commandProvider', {}],
-      ['sbx.commandProvider', { executable: 'provider' }],
-      ['sbx.commandProvider', { executable: 'provider', args: [1] }],
-      ['sbx.storageRoot', false],
-      ['sbx.sandboxName', ['test']]
+      ['piSbx.commandArgs', 'provider --profile dev'],
+      ['piSbx.commandArgs', {}],
+      ['piSbx.commandArgs', [1]],
+      ['piSbx.commandArgs', ['ok', 'bad\0arg']],
+      ['piSbx.storageRoot', false],
+      ['piSbx.sandboxName', ['test']]
     ] as const;
     for (const [key, value] of malformed) {
       await withGlobalSettings({ [key]: value }, () => {

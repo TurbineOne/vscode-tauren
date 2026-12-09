@@ -3,10 +3,8 @@ import { mkdir } from 'node:fs/promises';
 import { PROTOCOL_VERSION, Requests, ResponseError, type InitializeResult, type MessageConnection } from '@tauren/shared/sbx/protocol';
 import { composeSandboxCommand, type ComposedSandboxCommand } from './commandComposition';
 import {
-  defaultCommandProvider,
   packagedSandboxKits,
-  runCommandProvider,
-  type CommandProviderConfiguration,
+  runPiSbxCommand,
   type CommandProviderResult
 } from './commandProvider';
 import {
@@ -32,7 +30,10 @@ export interface SandboxLifecycleOptions extends SandboxPathOptions {
   expectedPiVersion: string;
   /** Server package has an independent release version, not extension version. */
   expectedServerVersion: string;
-  provider?: CommandProviderConfiguration;
+  /** Additional verbatim arguments passed after `pi-sbx command`. */
+  commandArgs?: string[];
+  /** Optional environment override for `pi-sbx command` (primarily for tests). */
+  providerEnv?: NodeJS.ProcessEnv;
   /** Executable paths are injected host configuration, never shell strings. */
   sbxExecutable?: string;
   sshExecutable?: string;
@@ -115,12 +116,10 @@ export class SandboxLifecycle {
     const run = this.options.runCommand ?? runHostCommand;
     const defaultExecutable = this.options.sbxExecutable ?? 'sbx';
     const commandOptions: CommandOptions = { timeoutMs: this.options.timeouts?.command ?? 120_000, signal };
-    const hasExternalProvider = Boolean(this.options.commandProvider || this.options.provider);
-
     const { composed, paths } = await exclusive(`${defaultExecutable}:workspace:${workspace}`, async () => {
       throwIfCancelled(signal);
-      if (hasExternalProvider && !this.options.workspaceTrusted) {
-        throw new SandboxLifecycleError('prerequisite', 'Trust the workspace before running its sandbox command provider');
+      if (!this.options.workspaceTrusted) {
+        throw new SandboxLifecycleError('prerequisite', 'Trust the workspace before running pi-sbx command');
       }
       const initialControl = new SbxControl(run, defaultExecutable, this.options.decodeInspection);
       await initialControl.checkPrerequisites(commandOptions);
@@ -131,17 +130,16 @@ export class SandboxLifecycle {
       try {
         if (this.options.commandProvider) {
           response = await this.options.commandProvider(workspace, signal);
-        } else if (this.options.provider) {
-          const result = await runCommandProvider(this.options.provider, {
+        } else {
+          const result = await runPiSbxCommand(this.options.commandArgs ?? [], {
             workspace,
             workspaceTrusted: this.options.workspaceTrusted,
             timeoutMs: this.options.timeouts?.command,
-            signal
+            signal,
+            ...(this.options.providerEnv ? { env: this.options.providerEnv } : {})
           });
           response = result.response;
           if (result.stderr) this.options.onDiagnostic?.(result.stderr);
-        } else {
-          response = defaultCommandProvider(kits.sandboxKitDirectory);
         }
         throwIfCancelled(signal);
         resolvedCommand = await composeSandboxCommand(response, {
@@ -247,7 +245,7 @@ export class SandboxLifecycle {
       if (transport && diagnostics?.includes(`Cannot find module '${serverPath}'`)) {
         throw new SandboxLifecycleError(
           'server',
-          `Sandbox server handshake failed because "${paths.sandboxName}" does not contain the Tauren server at ${serverPath}. Docker Sandboxes only installs kit files when creating a sandbox, so an existing sandbox created outside Tauren cannot run the server. Remove it with "sbx rm ${paths.sandboxName}" so Tauren can recreate it, or set "tauren.sbx.sandboxName" to use a separate sandbox.`,
+          `Sandbox server handshake failed because "${paths.sandboxName}" does not contain the Tauren server at ${serverPath}. Docker Sandboxes only installs kit files when creating a sandbox, so an existing sandbox created outside Tauren cannot run the server. Remove it with "sbx rm ${paths.sandboxName}" so Tauren can recreate it, or set "tauren.piSbx.sandboxName" to use a separate sandbox.`,
           { cause: error }
         );
       }

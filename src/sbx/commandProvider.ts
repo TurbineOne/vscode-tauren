@@ -33,12 +33,34 @@ export interface PiSbxCommandSpecV1 {
 
 export type CommandProviderResult = PiSbxCommandSpecV1;
 
+export const PI_SBX_EXECUTABLE = 'pi-sbx';
+
 export interface ProviderExecutionOptions {
   workspace: string;
   workspaceTrusted: boolean;
   timeoutMs?: number;
   maxOutputBytes?: number;
   signal?: AbortSignal;
+  env?: NodeJS.ProcessEnv;
+}
+
+/** Build the hardcoded `pi-sbx command` provider configuration with verbatim user arguments. */
+export function buildPiSbxCommandProvider(commandArgs: readonly string[] = []): CommandProviderConfiguration {
+  if (!Array.isArray(commandArgs) || !commandArgs.every(arg => typeof arg === 'string' && !arg.includes('\0'))) {
+    throw new Error('pi-sbx command arguments must be an array of strings without NUL characters');
+  }
+  return {
+    executable: PI_SBX_EXECUTABLE,
+    args: ['command', ...commandArgs]
+  };
+}
+
+/** Execute `pi-sbx command` with user-configured arguments directly without a shell. */
+export function runPiSbxCommand(
+  commandArgs: readonly string[],
+  options: ProviderExecutionOptions
+): Promise<{ response: PiSbxCommandSpecV1; stderr: string }> {
+  return runCommandProvider(buildPiSbxCommandProvider(commandArgs), options);
 }
 
 const topLevelKeys = new Set(['version', 'command', 'agent', 'workspaces', 'options']);
@@ -251,7 +273,10 @@ export async function runCommandProvider(configuration: CommandProviderConfigura
   if (!Number.isFinite(timeout) || timeout <= 0 || !Number.isSafeInteger(limit) || limit <= 0) throw new Error('Invalid provider execution limits');
   return serializeWorkspaceProvider(options.workspace, options.signal, () => new Promise((resolve, reject) => {
     const child = spawn(configuration.executable, configuration.args, {
-      cwd: options.workspace, shell: false, stdio: ['ignore', 'pipe', 'pipe']
+      cwd: options.workspace,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      ...(options.env ? { env: options.env } : {})
     });
     const stdout: Buffer[] = [], stderr: Buffer[] = [];
     let bytes = 0;

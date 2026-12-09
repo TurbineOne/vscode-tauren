@@ -253,19 +253,65 @@ suite('sbx lifecycle', function () {
   });
 
   for (const status of ['running', 'stopped']) {
-    test(`adopts a ${status} sandbox with the built-in provider without policy-changing start commands`, async () => {
+    test(`adopts a ${status} sandbox without policy-changing start commands`, async () => {
       await existing(status);
-      delete options.commandProvider;
-      options.workspaceTrusted = false; // Built-in adoption does not execute a workspace provider.
       const session = await new SandboxLifecycle(options).open();
-      assert.equal(providerCalls, 0);
+      assert.equal(providerCalls, 1);
       assert.equal((await state()).sandbox?.status, 'running');
       assert.equal((await requests())[0].sessionFile, undefined);
-      await assert.rejects(stat(sessionDirectory()), { code: 'ENOENT' });
       await session.dispose();
       assertNoDestructiveCommands();
     });
   }
+
+  test('invokes pi-sbx command with configured commandArgs when commandProvider seam is omitted', async () => {
+    await existing();
+    delete options.commandProvider;
+    const fakeBin = path.join(root, 'fake-bin');
+    await mkdir(fakeBin, { recursive: true });
+    const argsFile = path.join(root, 'pi-sbx-argv.json');
+    const fakePiSbx = path.join(fakeBin, 'pi-sbx');
+    await writeFile(
+      fakePiSbx,
+      `#!${process.execPath}\n`
+      + `require('node:fs').writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(2)));\n`
+      + `process.stdout.write(JSON.stringify({\n`
+      + `  version: 1,\n`
+      + `  command: ['sbx', 'create'],\n`
+      + `  agent: 'fixture-kit',\n`
+      + `  workspaces: [],\n`
+      + `  options: {}\n`
+      + `}));\n`,
+      { mode: 0o755 }
+    );
+    options.commandArgs = ['--profile', 'dev & test', '$(literal)'];
+    options.providerEnv = { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ''}` };
+
+    const session = await new SandboxLifecycle(options).open();
+    assert.deepEqual(JSON.parse(await readFile(argsFile, 'utf8')), ['command', '--profile', 'dev & test', '$(literal)']);
+    await session.dispose();
+    assertNoDestructiveCommands();
+  });
+
+  test('rejects untrusted workspace before spawning pi-sbx when commandProvider seam is omitted', async () => {
+    await existing();
+    delete options.commandProvider;
+    const fakeBin = path.join(root, 'fake-bin-untrusted');
+    await mkdir(fakeBin, { recursive: true });
+    const sentinel = path.join(root, 'pi-sbx-spawned');
+    const fakePiSbx = path.join(fakeBin, 'pi-sbx');
+    await writeFile(
+      fakePiSbx,
+      `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(sentinel)}, 'spawned');\n`,
+      { mode: 0o755 }
+    );
+    options.workspaceTrusted = false;
+    options.providerEnv = { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ''}` };
+
+    await assert.rejects(new SandboxLifecycle(options).open(), failure('prerequisite', /Trust/));
+    await assert.rejects(stat(sentinel), { code: 'ENOENT' });
+    await assert.rejects(stat(storageRoot), { code: 'ENOENT' });
+  });
 
   test('two lifecycle instances serialize creation from missing storage but own independent server pipes', async () => {
     const [one, two] = await Promise.all([new SandboxLifecycle(options).open(), new SandboxLifecycle(options).open()]);

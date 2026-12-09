@@ -331,7 +331,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
           this.debugPerformanceEnabled = getDebugPerformanceSetting();
         }
 
-        if (event.affectsConfiguration('tauren.sbx')) {
+        if (event.affectsConfiguration('tauren.piSbx')) {
           this.restartBackendForConfigurationChange();
         }
 

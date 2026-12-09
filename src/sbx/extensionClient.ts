@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import type { AgentClientOptions } from '../agent/types';
 import { getSbxSettings } from '../settings/taurenSettings';
 import { composeSandboxCommand } from './commandComposition';
-import { defaultCommandProvider, packagedSandboxKits, runCommandProvider, type PiSbxCommandSpecV1 } from './commandProvider';
+import { packagedSandboxKits, runPiSbxCommand } from './commandProvider';
 import { resolveExistingWorkspace } from './configuration';
 import { SbxClient } from './sbxClient';
 
@@ -15,29 +15,25 @@ function requireWorkspace(workspace: string | undefined): string {
 }
 
 /** Resolve the same store and identity for discovery and the client, without starting a VM.
- * When a command provider is configured, its JSON specification defines values such as
+ * `pi-sbx command` prints the version 1 JSON specification defining values such as
  * options.name and options.env.PI_CODING_AGENT_SESSION_DIR instead of Tauren's defaults.
  */
 export async function resolveSbxWorkspace(
   workspace: string | undefined,
   extensionDirectory: string,
-  onDiagnostic?: (message: string) => void
+  onDiagnostic?: (message: string) => void,
+  env?: NodeJS.ProcessEnv
 ) {
   const canonicalWorkspace = await resolveExistingWorkspace(requireWorkspace(workspace));
   const settings = getSbxSettings();
   const kits = packagedSandboxKits(extensionDirectory);
-  let spec: PiSbxCommandSpecV1;
-  if (settings.provider) {
-    const result = await runCommandProvider(settings.provider, {
-      workspace: canonicalWorkspace,
-      workspaceTrusted: vscode.workspace.isTrusted
-    });
-    spec = result.response;
-    if (result.stderr) onDiagnostic?.(result.stderr);
-  } else {
-    spec = defaultCommandProvider(kits.sandboxKitDirectory);
-  }
-  const composed = await composeSandboxCommand(spec, { ...settings, workspace: canonicalWorkspace, ...kits });
+  const result = await runPiSbxCommand(settings.commandArgs, {
+    workspace: canonicalWorkspace,
+    workspaceTrusted: vscode.workspace.isTrusted,
+    ...(env ? { env } : {})
+  });
+  if (result.stderr) onDiagnostic?.(result.stderr);
+  const composed = await composeSandboxCommand(result.response, { ...settings, workspace: canonicalWorkspace, ...kits });
   return {
     workspace: composed.workspace,
     sandboxName: composed.sandboxName,

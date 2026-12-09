@@ -107,6 +107,36 @@ async function exercisePackagedSandbox({ extension, run, sbx, ssh, t }) {
         ? providerSessions
         : path.join(storageRoot, name, 'sessions');
       const providerCalls = path.join(tmp, `provider-calls-${provider}`);
+      const fakeBin = path.join(tmp, `fake-bin-${provider}`);
+      await fs.mkdir(fakeBin, { recursive: true });
+      const fakePiSbx = path.join(fakeBin, 'pi-sbx');
+      if (provider === 'external') {
+        await fs.writeFile(
+          fakePiSbx,
+          `#!${process.execPath}\n`
+          + `const assert = require('node:assert/strict');\n`
+          + `assert.equal(process.argv[2], 'command');\n`
+          + `process.argv.splice(2, 1);\n`
+          + `require(${JSON.stringify(path.join(fixtures, 'packaged-sbx-command-provider.cjs'))});\n`,
+          { mode: 0o755 }
+        );
+      } else {
+        await fs.writeFile(
+          fakePiSbx,
+          `#!${process.execPath}\n`
+          + `const assert = require('node:assert/strict');\n`
+          + `assert.deepEqual(process.argv.slice(2), ['command']);\n`
+          + `process.stdout.write(${JSON.stringify(`${JSON.stringify({
+            version: 1,
+            command: ['sbx', 'create'],
+            agent: mainKit,
+            workspaces: [],
+            options: { 'no-input': true }
+          })}\n`)});\n`,
+          { mode: 0o755 }
+        );
+      }
+      const providerEnv = { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ''}` };
       const offlineExtension = path.join(workspace, 'packaged-offline-provider.mjs');
       await fs.mkdir(workspace);
       await fs.copyFile(path.join(fixtures, path.basename(offlineExtension)), offlineExtension);
@@ -140,9 +170,8 @@ async function exercisePackagedSandbox({ extension, run, sbx, ssh, t }) {
         workspaceTrusted: true, clientVersion: manifest.extensionVersion,
         expectedPiVersion: manifest.piSdkVersion, expectedServerVersion: manifest.serverVersion,
         sbxExecutable: sbx, sshExecutable: ssh,
-        ...(provider === 'external' ? { provider: { executable: process.execPath, args: [
-          path.join(fixtures, 'packaged-sbx-command-provider.cjs'), externalKit, extraMixin, providerStateRoot, name, providerCalls
-        ] } } : {}),
+        providerEnv,
+        ...(provider === 'external' ? { commandArgs: [externalKit, extraMixin, providerStateRoot, name, providerCalls] } : {}),
         timeouts: { command: createTimeout, startup: 120_000, handshake: 60_000 },
         onDiagnostic: value => diagnostics.push(value.includes(secret)),
         configureConnection(connection) {

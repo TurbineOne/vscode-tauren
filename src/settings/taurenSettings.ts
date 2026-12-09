@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import type { CommandProviderConfiguration } from '../sbx/commandProvider';
 import { parseWebviewCustomUiTheme } from '../webviewProtocol/values';
 import type { WebviewCustomUiTheme } from '../webviewProtocol/types';
 import type { VoiceHandsFreeSensitivity, VoiceLanguage, VoiceModelId, VoiceTranscriptAction } from '../voice/types';
@@ -13,59 +12,38 @@ const taurenSettingIds = settingDefinitions
 const taurenExtensionSettingIds = taurenSettingIds.filter((id) => id.startsWith('tauren.extensions.'));
 
 export interface SbxSettings {
-  provider?: CommandProviderConfiguration;
+  commandArgs: string[];
   storageRoot?: string;
   sandboxName?: string;
 }
 
-const sbxStorageRootKey = 'sbx.storageRoot';
-const sbxSandboxNameKey = 'sbx.sandboxName';
+const piSbxCommandArgsKey = 'piSbx.commandArgs';
+const piSbxStorageRootKey = 'piSbx.storageRoot';
+const piSbxSandboxNameKey = 'piSbx.sandboxName';
 const defaultSbxStorageRoot = '~/.tauren';
 
-/** Read this only when using SBX. Invalid settings throw instead of silently selecting defaults. */
+/** Read and validate `tauren.piSbx.*` settings. Invalid settings throw instead of silently selecting defaults. */
 export function getSbxSettings(): SbxSettings {
   const configuration = vscode.workspace.getConfiguration('tauren');
-  const providerSetting = configuration.inspect<unknown>('sbx.commandProvider');
-  // Read one scope at a time so an override cannot inherit the executable or args from another provider.
-  const providerValue = [providerSetting?.workspaceFolderValue, providerSetting?.workspaceValue,
-    providerSetting?.globalValue, providerSetting?.defaultValue].find((value) => value !== undefined);
-  const storageRoot = configuration.get<unknown>(sbxStorageRootKey, defaultSbxStorageRoot);
-  const sandboxName = configuration.get<unknown>(sbxSandboxNameKey, '');
+  const commandArgs = configuration.get<unknown>(piSbxCommandArgsKey, []);
+  const storageRoot = configuration.get<unknown>(piSbxStorageRootKey, defaultSbxStorageRoot);
+  const sandboxName = configuration.get<unknown>(piSbxSandboxNameKey, '');
 
+  if (!Array.isArray(commandArgs) || !commandArgs.every((arg): arg is string => typeof arg === 'string' && !arg.includes('\0'))) {
+    throw new Error('tauren.piSbx.commandArgs must be an array of strings without NUL characters. Reset it to use [].');
+  }
   if (typeof storageRoot !== 'string' || !storageRoot.trim() || storageRoot.includes('\0')) {
-    throw new Error('tauren.sbx.storageRoot must be a nonempty path without NUL characters. Reset it to use ~/.tauren.');
+    throw new Error('tauren.piSbx.storageRoot must be a nonempty path without NUL characters. Reset it to use ~/.tauren.');
   }
   if (typeof sandboxName !== 'string' || sandboxName.includes('\0')) {
-    throw new Error('tauren.sbx.sandboxName must be a string without NUL characters. Use an empty string to derive the name from the workspace.');
+    throw new Error('tauren.piSbx.sandboxName must be a string without NUL characters. Use an empty string to derive the name from the workspace.');
   }
 
   return {
-    ...(providerValue !== undefined && { provider: validateSbxCommandProvider(providerValue) }),
+    commandArgs: [...commandArgs],
     storageRoot,
     ...(sandboxName !== '' && { sandboxName })
   };
-}
-
-function validateSbxCommandProvider(value: unknown): CommandProviderConfiguration {
-  const message = 'tauren.sbx.commandProvider must be an object with a nonempty executable and an args array of strings, all without NUL characters. Reset it to use the default provider.';
-  if (!value || typeof value !== 'object' || Array.isArray(value)
-    || !Object.hasOwn(value, 'executable') || !Object.hasOwn(value, 'args')
-    || Object.keys(value).some((key) => key !== 'executable' && key !== 'args')) {
-    throw new Error(message);
-  }
-
-  const { executable, args } = value as Record<string, unknown>;
-  if (typeof executable !== 'string' || !executable.trim() || executable.includes('\0') || !Array.isArray(args)) {
-    throw new Error(message);
-  }
-  const argv: string[] = [];
-  for (const arg of args) {
-    if (typeof arg !== 'string' || arg.includes('\0')) {
-      throw new Error(message);
-    }
-    argv.push(arg);
-  }
-  return { executable, args: argv };
 }
 
 export function getOutputColorsSetting(): boolean {
@@ -222,11 +200,15 @@ function getExtensionMonospaceFontEnabledSetting(): boolean {
 
 export function getTaurenSettingValues(globalState?: vscode.Memento): Partial<Record<TaurenSettingId, SettingValue>> {
   const configuration = vscode.workspace.getConfiguration('tauren');
-  const storageRoot = configuration.get<unknown>(sbxStorageRootKey, defaultSbxStorageRoot);
-  const sandboxName = configuration.get<unknown>(sbxSandboxNameKey, '');
+  const commandArgs = configuration.get<unknown>(piSbxCommandArgsKey, []);
+  const storageRoot = configuration.get<unknown>(piSbxStorageRootKey, defaultSbxStorageRoot);
+  const sandboxName = configuration.get<unknown>(piSbxSandboxNameKey, '');
   return {
-    'tauren.sbx.storageRoot': typeof storageRoot === 'string' ? storageRoot : defaultSbxStorageRoot,
-    'tauren.sbx.sandboxName': typeof sandboxName === 'string' ? sandboxName : '',
+    'tauren.piSbx.commandArgs': Array.isArray(commandArgs) && commandArgs.every((entry): entry is string => typeof entry === 'string' && !entry.includes('\0'))
+      ? [...commandArgs]
+      : [],
+    'tauren.piSbx.storageRoot': typeof storageRoot === 'string' ? storageRoot : defaultSbxStorageRoot,
+    'tauren.piSbx.sandboxName': typeof sandboxName === 'string' ? sandboxName : '',
     'tauren.outputColors': getOutputColorsSetting(),
     'tauren.animationsEnabled': getAnimationsEnabledSetting(),
     'tauren.showWelcome': getShowWelcomeSetting(globalState),
@@ -260,7 +242,7 @@ export function getTaurenSettingValues(globalState?: vscode.Memento): Partial<Re
 export async function updateTaurenSetting(id: TaurenSettingId, value: SettingValue): Promise<void> {
   const configKey = id.slice('tauren.'.length);
 
-  if (Array.isArray(value)) {
+  if (Array.isArray(value) && id !== 'tauren.piSbx.commandArgs') {
     throw new Error(`Unsupported Tauren setting value for ${id}.`);
   }
 

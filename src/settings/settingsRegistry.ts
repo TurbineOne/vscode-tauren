@@ -1,6 +1,7 @@
 export type TaurenSettingId =
-  | 'tauren.sbx.storageRoot'
-  | 'tauren.sbx.sandboxName'
+  | 'tauren.piSbx.commandArgs'
+  | 'tauren.piSbx.storageRoot'
+  | 'tauren.piSbx.sandboxName'
   | 'tauren.outputColors'
   | 'tauren.animationsEnabled'
   | 'tauren.showWelcome'
@@ -47,7 +48,7 @@ export type PiSettingId =
 
 export type TaurenSettingsSection = 'appearance' | 'extensions' | 'runtime' | 'scopedModels' | 'voice' | 'workspaceSafety' | 'advanced';
 export type SettingsOwner = 'tauren' | 'pi';
-export type SettingControl = 'toggle' | 'select' | 'text' | 'readonlyList' | 'scopedModels';
+export type SettingControl = 'toggle' | 'select' | 'text' | 'stringList' | 'readonlyList' | 'scopedModels';
 export type SettingValue = boolean | string | string[];
 export type SettingId = TaurenSettingId | PiSettingId;
 
@@ -219,25 +220,36 @@ export const settingsSections = [
 
 export const settingDefinitions = [
   {
-    id: 'tauren.sbx.storageRoot',
+    id: 'tauren.piSbx.commandArgs',
+    owner: 'tauren',
+    section: 'runtime',
+    label: 'pi-sbx command arguments',
+    description: 'Additional arguments appended to `pi-sbx command`. Each entry is passed verbatim without shell splitting.',
+    control: 'stringList',
+    defaultValue: [],
+    helper: 'Tauren always prepends `pi-sbx command` and runs it in a trusted workspace.',
+    liveBehavior: 'reload'
+  },
+  {
+    id: 'tauren.piSbx.storageRoot',
     owner: 'tauren',
     section: 'runtime',
     label: 'Docker Sandboxes storage root',
-    description: 'Default host directory for sessions when the command provider does not define PI_CODING_AGENT_SESSION_DIR.',
+    description: 'Default host directory for sessions when `pi-sbx command` does not define PI_CODING_AGENT_SESSION_DIR.',
     control: 'text',
     defaultValue: '~/.tauren',
     helper: 'Use an absolute POSIX path or a path starting with ~/.',
     liveBehavior: 'reload'
   },
   {
-    id: 'tauren.sbx.sandboxName',
+    id: 'tauren.piSbx.sandboxName',
     owner: 'tauren',
     section: 'runtime',
     label: 'Docker sandbox name',
     description: 'Optional Docker sandbox name override.',
     control: 'text',
     defaultValue: '',
-    helper: 'Leave empty to use options.name from the command provider or derive the name from the workspace folder.',
+    helper: 'Leave empty to use options.name from `pi-sbx command` or derive the name from the workspace folder.',
     liveBehavior: 'reload'
   },
   {
@@ -728,6 +740,12 @@ export function normalizeSettingValue(id: SettingId, value: unknown): SettingVal
 
   if (definition.control === 'toggle') {
     return typeof value === 'boolean' ? value : undefined;
+  }
+
+  if (definition.control === 'stringList') {
+    return Array.isArray(value) && value.every((entry) => typeof entry === 'string' && !entry.includes('\0'))
+      ? [...value]
+      : undefined;
   }
 
   if (definition.control === 'readonlyList' || definition.control === 'scopedModels') {

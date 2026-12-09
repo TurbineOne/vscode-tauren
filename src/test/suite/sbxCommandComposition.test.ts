@@ -3,7 +3,7 @@ import { access, mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { composeSandboxCommand, type SandboxCommandConfiguration } from '../../sbx/commandComposition';
-import { defaultCommandProvider, runCommandProvider, type PiSbxCommandSpecV1 } from '../../sbx/commandProvider';
+import { defaultCommandProvider, type PiSbxCommandSpecV1 } from '../../sbx/commandProvider';
 
 suite('sbx command composition', () => {
   let root: string;
@@ -121,16 +121,6 @@ suite('sbx command composition', () => {
       '--env', `PI_CODING_AGENT_SESSION_DIR=${expectedSessionDir}`,
       '--no-input'
     ]);
-  });
-
-  test('the default settings command produces the same creation command as the built-in provider', async () => {
-    const manifest = require('../../../package.json');
-    const provider = manifest.contributes.configuration.properties['tauren.sbx.commandProvider'].default;
-    const { response } = await runCommandProvider(provider, { workspace, workspaceTrusted: true });
-    assert.deepStrictEqual(
-      await composeSandboxCommand(response, { ...config, sandboxKitDirectory: kit }),
-      await composeSandboxCommand(defaultCommandProvider(kit), config)
-    );
   });
 
   test('inserts the provider-defined session directory mount when omitted from workspaces', async () => {

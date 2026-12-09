@@ -498,6 +498,59 @@ export const settingsSurfaceStyles = /* css */ `    .settings-surface {
       white-space: nowrap;
     }
 
+    .settings-surface__arg-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .settings-surface__arg-preview {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+      padding: 5px 7px;
+      background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+      border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+      border-radius: 6px;
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 11px;
+    }
+
+    .settings-surface__arg-prefix {
+      color: var(--vscode-descriptionForeground);
+      font-weight: 600;
+    }
+
+    .settings-surface__arg-token {
+      max-width: 100%;
+      padding: 1px 5px;
+      overflow: hidden;
+      color: var(--vscode-textCodeBlock-foreground, var(--vscode-foreground));
+      background: var(--vscode-textCodeBlock-background, color-mix(in srgb, var(--vscode-foreground) 8%, transparent));
+      border-radius: 4px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .settings-surface__arg-items {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .settings-surface__arg-row,
+    .settings-surface__arg-add {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 6px;
+      align-items: center;
+      min-width: 0;
+    }
+
     @media (max-width: 270px) {
       .settings-surface__body {
         grid-template-columns: minmax(0, 1fr);
