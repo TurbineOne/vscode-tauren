@@ -705,6 +705,8 @@
     "test": "npm run test:shared && npm run test:sandbox-server && npm run compile -- --pretty false && vscode-test",
     "test:sbx-kit": "node --test scripts/sbx-kit.test.js",
     "test:sbx-kit:smoke": "node scripts/smoke-sbx-kit.js",
+    "test:multipass:unit": "node --test scripts/fixtures/multipass-remote/harness.test.js",
+    "test:multipass:smoke": "node --test scripts/multipass-remote.smoke.test.js",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",

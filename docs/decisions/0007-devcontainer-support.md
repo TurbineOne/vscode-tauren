@@ -125,7 +125,7 @@ To keep test runs fast, the harness will share one Multipass VM per test suite r
 
 Implement this design in seven small, independently verifiable increments. Run `npm run compile` and `npm test` after each increment, and run the Multipass Remote - SSH integration suite from Increment 2 onward so regressions in real SSH, Docker, `sbx`, and `bwrap` flows are caught immediately.
 
-### 1. Audit and adapt workspace URI and path handling for remote windows
+### ~~1. Audit and adapt workspace URI and path handling for remote windows~~
 
 Audit every extension-host module that assumes workspace files are local `file://` URIs so Tauren can operate cleanly when the VS Code window is attached to a `vscode-remote` workspace while `sbx` uses a Linux host path.
 
@@ -134,7 +134,7 @@ Audit every extension-host module that assumes workspace files are local `file:/
 - Route clickable file links, Trace Origin navigation, Session Changes diffs, and context/image attachments through the mapper.
 - **Test gate:** Unit tests verify round-trip path mapping for local `file://`, `ssh-remote+<host>`, `dev-container+<hex>`, and `dev-container+<hex>@ssh-remote+<host>` workspaces, including path traversal rejection outside the workspace root. `npm run compile` and `npm test` pass with no behavior change for local workspaces.
 
-### 2. Build the shared Multipass Remote - SSH test harness
+### ~~2. Build the shared Multipass Remote - SSH test harness~~
 
 Create the reusable Multipass VM test fixture so every subsequent increment can be verified end to end over real OpenSSH against a Linux VM running Docker and `sbx`.
 
