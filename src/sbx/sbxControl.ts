@@ -27,8 +27,12 @@ function incompatibleSchema(): never {
  * absence via the list, not by treating arbitrary inspect errors as "not found".
  */
 export class SbxControl {
-  constructor(private readonly run: CommandRunner, private readonly executable = 'sbx',
-    private readonly decodeInspection = parseSandboxInspection) {}
+  constructor(
+    private readonly run: CommandRunner,
+    private readonly executable = 'sbx',
+    private readonly decodeInspection = parseSandboxInspection,
+    private readonly resolveRealpath: (targetPath: string) => Promise<string> = realpath
+  ) {}
   async checkPrerequisites(options: CommandOptions): Promise<void> {
     const result = await this.run({ executable: this.executable, args: ['--version'] }, options);
     const version = /^(?:sbx(?: version)?\s+)?v?(\d+)\.(\d+)\.(\d+)(?:\s|$)/.exec(result.stdout.trim());
@@ -47,7 +51,7 @@ export class SbxControl {
   }
   async assertWorkspace(sandbox: InspectedSandbox, workspace: string): Promise<void> {
     let source: string;
-    try { source = await realpath(sandbox.workspace); }
+    try { source = await this.resolveRealpath(sandbox.workspace); }
     catch (cause) { throw new SandboxLifecycleError('incompatible', 'Existing sandbox workspace is missing or cannot be resolved; select another name or recreate it explicitly.', { cause }); }
     if (source !== workspace) throw new SandboxLifecycleError('incompatible', `Sandbox ${sandbox.name} belongs to another workspace. Select a different sandbox name; Tauren will not remove or replace it.`);
   }

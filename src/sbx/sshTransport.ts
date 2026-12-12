@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createProtocolConnection, Requests, type MessageConnection } from '@tauren/shared/sbx/protocol';
 import { buildServerLaunchCommand, type ServerLaunchOptions } from '@tauren/shared/ssh/serverLaunch';
 import { isValidSandboxName } from './configuration';
+import type { SandboxHostTransport } from './hostTransport';
 
 export interface SshTransportOptions {
   sandboxName: string;
@@ -9,6 +10,8 @@ export interface SshTransportOptions {
   /** Local executable and prefix argv, also usable with a Node fixture. Never a shell command. */
   executable?: string;
   args?: string[];
+  /** Optional host transport for nested `ssh -T <host> ssh -T <sandbox>.sbx`. */
+  hostTransport?: SandboxHostTransport;
   signal?: AbortSignal;
   /** Local spawn deadline and SSH ConnectTimeout; initialize has a separate lifecycle deadline. */
   timeoutMs?: number;
@@ -112,10 +115,26 @@ export class SbxSshTransport {
     const shutdownTimeoutMs = duration(options.shutdownTimeoutMs, 1_000);
     const command = buildServerLaunchCommand(options.launch);
     if (options.signal?.aborted) throw new Error('SSH startup aborted');
-    const destination = `${options.sandboxName}.sbx`;
-    const child = spawn(options.executable ?? 'ssh', [
-      ...(options.args ?? []), ...buildSshArguments(options.sandboxName, command, timeoutMs)
-    ], { shell: false, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const spawnSpec = options.hostTransport
+      ? options.hostTransport.buildSandboxSshSpawn(
+          options.sandboxName,
+          command,
+          timeoutMs
+        )
+      : {
+          executable: options.executable ?? 'ssh',
+          args: [
+            ...(options.args ?? []),
+            ...buildSshArguments(options.sandboxName, command, timeoutMs)
+          ],
+          destination: `${options.sandboxName}.sbx`
+        };
+    const destination = spawnSpec.destination;
+    const child = spawn(spawnSpec.executable, spawnSpec.args, {
+      shell: false,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true
+    });
     const transport = new SbxSshTransport(child, destination, shutdownTimeoutMs);
     try {
       await new Promise<void>((resolve, reject) => {

@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { mkdir } from 'node:fs/promises';
 import { PROTOCOL_VERSION, Requests, ResponseError, type InitializeResult, type MessageConnection } from '@tauren/shared/sbx/protocol';
 import { composeSandboxCommand, type ComposedSandboxCommand } from './commandComposition';
 import {
@@ -15,7 +14,12 @@ import {
   type SandboxPaths
 } from './configuration';
 import { validateSandboxHandshake } from './handshake';
-import { bounded, runHostCommand, SandboxLifecycleError, throwIfCancelled, type CommandRunner, type CommandOptions } from './process';
+import {
+  LocalSandboxHostTransport,
+  type SandboxHostTransport
+} from './hostTransport';
+import { bounded, SandboxLifecycleError, throwIfCancelled, type CommandRunner, type CommandOptions } from './process';
+import { stageServerMixinKit } from './remoteAssetStaging';
 import { buildSshArguments, SbxSshTransport } from './sshTransport';
 import { SbxControl } from './sbxControl';
 
@@ -41,6 +45,8 @@ export interface SandboxLifecycleOptions extends SandboxPathOptions {
   /** Default server install path is fixed by the mixin; Node is discovered over SSH. */
   serverPath?: string;
   runCommand?: CommandRunner;
+  /** Optional host transport for Remote - SSH execution and asset staging. */
+  hostTransport?: SandboxHostTransport;
   /** Register reverse UI/event handlers before initialize can emit SDK events. */
   configureConnection?: (connection: MessageConnection) => void;
   commandProvider?: (workspace: string, signal?: AbortSignal) => Promise<CommandProviderResult>;
@@ -110,19 +116,51 @@ export class SandboxLifecycle {
     for (const value of Object.values(this.options.timeouts ?? {})) {
       if (!Number.isFinite(value) || value <= 0 || value > 2_147_483_647) throw new Error('Sandbox timeouts must be positive supported milliseconds');
     }
-    const workspace = await resolveExistingWorkspace(this.options.workspace);
-    const storageRoot = await resolveStorageRoot(this.options.storageRoot, this.options.homeDirectory);
-    const kits = packagedSandboxKits(this.options.extensionDirectory);
-    const run = this.options.runCommand ?? runHostCommand;
+    const hostTransport =
+      this.options.hostTransport ??
+      new LocalSandboxHostTransport({
+        runCommand: this.options.runCommand,
+        sshExecutable: this.options.sshExecutable,
+        sshArgs: this.options.sshArgs,
+        homeDirectory: this.options.homeDirectory
+      });
+    const workspace = await resolveExistingWorkspace(
+      this.options.workspace,
+      hostTransport
+    );
+    const storageRoot = await resolveStorageRoot(
+      this.options.storageRoot,
+      this.options.homeDirectory,
+      hostTransport
+    );
+    const localKits = packagedSandboxKits(this.options.extensionDirectory);
+    const run: CommandRunner = (command, opts) =>
+      hostTransport.runCommand(command, opts);
+    const resolveRealpath = (targetPath: string) =>
+      hostTransport.realpath(targetPath, commandOptions);
     const defaultExecutable = this.options.sbxExecutable ?? 'sbx';
     const commandOptions: CommandOptions = { timeoutMs: this.options.timeouts?.command ?? 120_000, signal };
-    const { composed, paths } = await exclusive(`${defaultExecutable}:workspace:${workspace}`, async () => {
+    const lockScope = hostTransport.kind === 'ssh' ? `ssh:${hostTransport.sshHost}` : 'local';
+    const { composed, paths } = await exclusive(`${lockScope}:${defaultExecutable}:workspace:${workspace}`, async () => {
       throwIfCancelled(signal);
       if (!this.options.workspaceTrusted) {
         throw new SandboxLifecycleError('prerequisite', 'Trust the workspace before running pi-sbx command');
       }
-      const initialControl = new SbxControl(run, defaultExecutable, this.options.decodeInspection);
+      const initialControl = new SbxControl(
+        run,
+        defaultExecutable,
+        this.options.decodeInspection,
+        resolveRealpath
+      );
       await initialControl.checkPrerequisites(commandOptions);
+      throwIfCancelled(signal);
+
+      const stagedKit = await stageServerMixinKit({
+        localKitDirectory: localKits.serverMixinDirectory,
+        version: this.options.clientVersion,
+        hostTransport,
+        commandOptions
+      });
       throwIfCancelled(signal);
 
       let response: CommandProviderResult;
@@ -136,6 +174,7 @@ export class SandboxLifecycle {
             workspaceTrusted: this.options.workspaceTrusted,
             timeoutMs: this.options.timeouts?.command,
             signal,
+            hostTransport,
             ...(this.options.providerEnv ? { env: this.options.providerEnv } : {})
           });
           response = result.response;
@@ -147,7 +186,8 @@ export class SandboxLifecycle {
           storageRoot,
           homeDirectory: this.options.homeDirectory,
           sandboxName: this.options.sandboxName,
-          ...kits
+          serverMixinDirectory: stagedKit.serverMixinDirectory,
+          hostTransport
         });
       } catch (error) {
         throwIfCancelled(signal);
@@ -156,9 +196,14 @@ export class SandboxLifecycle {
       }
 
       const sbxExecutable = this.options.sbxExecutable ?? resolvedCommand.executable;
-      await exclusive(`${sbxExecutable}:name:${resolvedCommand.sandboxName}`, async () => {
+      await exclusive(`${lockScope}:${sbxExecutable}:name:${resolvedCommand.sandboxName}`, async () => {
         throwIfCancelled(signal);
-        const control = new SbxControl(run, sbxExecutable, this.options.decodeInspection);
+        const control = new SbxControl(
+          run,
+          sbxExecutable,
+          this.options.decodeInspection,
+          resolveRealpath
+        );
         if (sbxExecutable !== defaultExecutable) {
           await control.checkPrerequisites(commandOptions);
           throwIfCancelled(signal);
@@ -168,7 +213,7 @@ export class SandboxLifecycle {
         if (existing) {
           await control.assertWorkspace(existing, resolvedCommand.workspace);
           if (this.options.workspaceTrusted) {
-            await this.ensureHostDirectories(resolvedCommand);
+            await this.ensureHostDirectories(resolvedCommand, hostTransport, commandOptions);
           }
           // SSH automatically starts a stopped sandbox. Do not run -d on adoption:
           // that permanently changes the user's sandbox auto-stop policy.
@@ -177,7 +222,7 @@ export class SandboxLifecycle {
             throw new SandboxLifecycleError('prerequisite', 'Trust the workspace before creating its sandbox');
           }
           // Filesystem mutation happens only after path/provider checks and trust.
-          await this.ensureHostDirectories(resolvedCommand);
+          await this.ensureHostDirectories(resolvedCommand, hostTransport, commandOptions);
           throwIfCancelled(signal);
           await run({ executable: sbxExecutable, args: resolvedCommand.args, cwd: resolvedCommand.workspace }, commandOptions);
           // Inspect again rather than treating create's stdout as readiness. It may
@@ -200,7 +245,7 @@ export class SandboxLifecycle {
     }, signal);
 
     throwIfCancelled(signal);
-    const nodePath = await this.waitForSsh(paths.sandboxName, run, signal);
+    const nodePath = await this.waitForSsh(paths.sandboxName, hostTransport, signal);
     const serverPath = this.options.serverPath ?? '/home/agent/.tauren/server/dist/main.js';
     let transport: SbxSshTransport | undefined;
     try {
@@ -213,6 +258,7 @@ export class SandboxLifecycle {
           nodePath,
           serverPath
         },
+        ...(this.options.hostTransport ? { hostTransport } : {}),
         executable: this.options.sshExecutable,
         args: this.options.sshArgs,
         timeoutMs: this.options.timeouts?.startup ?? 30_000,
@@ -260,18 +306,29 @@ export class SandboxLifecycle {
    * mounted leaf directories exist with host-user ownership rather than requiring
    * the sandbox server to mkdir under root-owned parent paths.
    */
-  private async ensureHostDirectories(resolvedCommand: ComposedSandboxCommand): Promise<void> {
+  private async ensureHostDirectories(
+    resolvedCommand: ComposedSandboxCommand,
+    hostTransport: SandboxHostTransport,
+    commandOptions: CommandOptions
+  ): Promise<void> {
     const agentDirectory = resolvedCommand.env.PI_CODING_AGENT_DIR;
     const directories = agentDirectory && agentDirectory !== resolvedCommand.sessionDirectory
       ? [resolvedCommand.sessionDirectory, agentDirectory]
       : [resolvedCommand.sessionDirectory];
     for (const directory of directories) {
-      await mkdir(directory, { recursive: true, mode: 0o700 });
+      await hostTransport.mkdir(directory, commandOptions);
     }
-    const confirmedWorkspace = await resolveExistingWorkspace(this.options.workspace);
-    const confirmedSessions = await canonicalDirectory(resolvedCommand.sessionDirectory, 'Session directory');
+    const confirmedWorkspace = await resolveExistingWorkspace(
+      this.options.workspace,
+      hostTransport
+    );
+    const confirmedSessions = await canonicalDirectory(
+      resolvedCommand.sessionDirectory,
+      'Session directory',
+      hostTransport
+    );
     const confirmedAgent = agentDirectory !== undefined
-      ? await canonicalDirectory(agentDirectory, 'Agent directory')
+      ? await canonicalDirectory(agentDirectory, 'Agent directory', hostTransport)
       : undefined;
     if (confirmedWorkspace !== resolvedCommand.workspace
       || confirmedSessions !== resolvedCommand.sessionDirectory
@@ -284,15 +341,34 @@ export class SandboxLifecycle {
    * Retry only this read-only probe, never creation or prompts. The global startup
    * budget bounds retries, backoff, and each command; stderr is preserved on failure.
    */
-  private async waitForSsh(name: string, run: CommandRunner, signal?: AbortSignal): Promise<string> {
+  private async waitForSsh(
+    name: string,
+    hostTransport: SandboxHostTransport,
+    signal?: AbortSignal
+  ): Promise<string> {
     const deadline = Date.now() + (this.options.timeouts?.startup ?? 30_000);
     let last: unknown;
     do {
       throwIfCancelled(signal);
       try {
-        const result = await run({ executable: this.options.sshExecutable ?? 'ssh', args: [
-          ...(this.options.sshArgs ?? []), ...buildSshArguments(name, SBX_READINESS_COMMAND, Math.max(1, deadline - Date.now()))
-        ] }, { timeoutMs: Math.max(1, deadline - Date.now()), signal });
+        const timeoutMs = Math.max(1, deadline - Date.now());
+        const probeCommand =
+          hostTransport.kind === 'ssh'
+            ? {
+                executable: 'ssh',
+                args: buildSshArguments(name, SBX_READINESS_COMMAND, timeoutMs)
+              }
+            : {
+                executable: hostTransport.sshExecutable,
+                args: [
+                  ...hostTransport.sshArgs,
+                  ...buildSshArguments(name, SBX_READINESS_COMMAND, timeoutMs)
+                ]
+              };
+        const result = await hostTransport.runCommand(probeCommand, {
+          timeoutMs,
+          signal
+        });
         const node = result.stdout.trim();
         if (node === 'tauren:clone') {
           throw new SandboxLifecycleError('incompatible', 'This sandbox uses a private clone. Select or create a sandbox with a direct workspace mount.');

@@ -127,30 +127,30 @@ Implement this design in seven small, independently verifiable increments. Run `
 
 ### ~~1. Audit and adapt workspace URI and path handling for remote windows~~
 
-Audit every extension-host module that assumes workspace files are local `file://` URIs so Tauren can operate cleanly when the VS Code window is attached to a `vscode-remote` workspace while `sbx` uses a Linux host path.
+~~Audit every extension-host module that assumes workspace files are local `file://` URIs so Tauren can operate cleanly when the VS Code window is attached to a `vscode-remote` workspace while `sbx` uses a Linux host path.~~
 
-- Audit `src/workspace/workspaceUris.ts`, `src/workspace/cwdSafety.ts`, `src/diff/sessionDiffTracker.ts`, `src/diff/sessionDiffViewer.ts`, `src/origin/`, `src/prompt/imageAttachmentFactory.ts`, `src/taurenChatController.ts`, and `src/taurenChatViewProvider.ts` for direct `vscode.Uri.file(...)`, `uri.scheme === 'file'`, and `uri.fsPath` assumptions.
-- Introduce a `WorkspacePathMapper` helper in `src/workspace/` that converts between canonical sandbox-host workspace paths (used by `pi-sbx`, `sbx`, and Pi) and VS Code workspace URIs (`file://`, `vscode-remote://ssh-remote+...`, and `vscode-remote://dev-container+...@ssh-remote+...`).
-- Route clickable file links, Trace Origin navigation, Session Changes diffs, and context/image attachments through the mapper.
-- **Test gate:** Unit tests verify round-trip path mapping for local `file://`, `ssh-remote+<host>`, `dev-container+<hex>`, and `dev-container+<hex>@ssh-remote+<host>` workspaces, including path traversal rejection outside the workspace root. `npm run compile` and `npm test` pass with no behavior change for local workspaces.
+- ~~Audit `src/workspace/workspaceUris.ts`, `src/workspace/cwdSafety.ts`, `src/diff/sessionDiffTracker.ts`, `src/diff/sessionDiffViewer.ts`, `src/origin/`, `src/prompt/imageAttachmentFactory.ts`, `src/taurenChatController.ts`, and `src/taurenChatViewProvider.ts` for direct `vscode.Uri.file(...)`, `uri.scheme === 'file'`, and `uri.fsPath` assumptions.~~
+- ~~Introduce a `WorkspacePathMapper` helper in `src/workspace/` that converts between canonical sandbox-host workspace paths (used by `pi-sbx`, `sbx`, and Pi) and VS Code workspace URIs (`file://`, `vscode-remote://ssh-remote+...`, and `vscode-remote://dev-container+...@ssh-remote+...`).~~
+- ~~Route clickable file links, Trace Origin navigation, Session Changes diffs, and context/image attachments through the mapper.~~
+- ~~**Test gate:** Unit tests verify round-trip path mapping for local `file://`, `ssh-remote+<host>`, `dev-container+<hex>`, and `dev-container+<hex>@ssh-remote+<host>` workspaces, including path traversal rejection outside the workspace root. `npm run compile` and `npm test` pass with no behavior change for local workspaces.~~
 
 ### ~~2. Build the shared Multipass Remote - SSH test harness~~
 
-Create the reusable Multipass VM test fixture so every subsequent increment can be verified end to end over real OpenSSH against a Linux VM running Docker and `sbx`.
+~~Create the reusable Multipass VM test fixture so every subsequent increment can be verified end to end over real OpenSSH against a Linux VM running Docker and `sbx`.~~
 
-- Add a test-only harness under `scripts/fixtures/multipass-remote/` (never packaged into the VSIX) that generates an ephemeral SSH keypair, renders a `cloud-init.yaml` adding `vmuser` with that public key, launches or reuses one named Multipass VM per test suite, resolves its IPv4 address via `multipass info`, and writes a temporary OpenSSH config file (`-F <temp-ssh-config>`).
-- Add a helper to verify SSH reachability (`ssh -F <temp-ssh-config> -o BatchMode=yes tauren-test-vm true`), verify Docker and `sbx` availability inside the VM, and clean up per-test containers, sandboxes, and MCP registrations between test cases while sharing the VM across the suite.
-- **Test gate:** Running the opt-in Multipass harness smoke test on a host with Multipass installed launches (or reuses) the suite VM, connects over non-interactive OpenSSH using the temporary config without modifying `~/.ssh/config`, and verifies Docker and `sbx` are reachable inside the VM.
+- ~~Add a test-only harness under `scripts/fixtures/multipass-remote/` (never packaged into the VSIX) that generates an ephemeral SSH keypair, renders a `cloud-init.yaml` adding `vmuser` with that public key, launches or reuses one named Multipass VM per test suite, resolves its IPv4 address via `multipass info`, and writes a temporary OpenSSH config file (`-F <temp-ssh-config>`).~~
+- ~~Add a helper to verify SSH reachability (`ssh -F <temp-ssh-config> -o BatchMode=yes tauren-test-vm true`), verify Docker and `sbx` availability inside the VM, and clean up per-test containers, sandboxes, and MCP registrations between test cases while sharing the VM across the suite.~~
+- ~~**Test gate:** Running the opt-in Multipass harness smoke test on a host with Multipass installed launches (or reuses) the suite VM, connects over non-interactive OpenSSH using the temporary config without modifying `~/.ssh/config`, and verifies Docker and `sbx` are reachable inside the VM.~~
 
-### 3. Add the sandbox-host execution and asset-staging abstraction for Remote - SSH
+### ~~3. Add the sandbox-host execution and asset-staging abstraction for Remote - SSH~~
 
-Decouple host command execution, session-store file access, and server-mixin kit staging from local-only `child_process` and `fs` calls so `SandboxLifecycle` and session discovery can target either the local machine or a Remote - SSH Linux host.
+~~Decouple host command execution, session-store file access, and server-mixin kit staging from local-only `child_process` and `fs` calls so `SandboxLifecycle` and session discovery can target either the local machine or a Remote - SSH Linux host.~~
 
-- Parse the VS Code workspace authority to identify whether the sandbox host is local or a Remote - SSH host (`ssh-remote+<host>` or `dev-container+<hex>@ssh-remote+<host>`).
-- Introduce a `SandboxHostTransport` abstraction supporting local execution and OpenSSH execution (`ssh -T -o BatchMode=yes <host> ...` with `shell: false`, optional `sshArgs` for test `-F` configs, and following the user's OpenSSH configuration), plus clear SSH troubleshooting errors when connectivity or authentication fails.
-- Implement versioned staging of `resources/generated-sbx-kit` (and later `devcontainerMcp.js`) into `~/.tauren/runtime/<version>/` on a Remote - SSH host.
-- Adapt `SandboxLifecycle`, `SbxSshTransport` (nested `ssh -T <host> ssh -T <sandbox>.sbx ...`), `listSbxSessions`, Trace Origin session reading, and session deletion to use `SandboxHostTransport`.
-- **Test gate:** Unit tests with fake SSH executables verify remote command quoting, nested SSH transport startup and disposal, remote asset staging, remote session listing/deletion, and actionable SSH failure diagnostics. In the Multipass Remote - SSH suite, verify staging `resources/generated-sbx-kit` into the VM, running `sbx` lifecycle commands over SSH, opening a nested `ssh -T <vm> ssh -T <sandbox>.sbx` protocol handshake, and listing/deleting persisted sessions in the VM.
+- ~~Parse the VS Code workspace authority to identify whether the sandbox host is local or a Remote - SSH host (`ssh-remote+<host>` or `dev-container+<hex>@ssh-remote+<host>`).~~
+- ~~Introduce a `SandboxHostTransport` abstraction supporting local execution and OpenSSH execution (`ssh -T -o BatchMode=yes <host> ...` with `shell: false`, optional `sshArgs` for test `-F` configs, and following the user's OpenSSH configuration), plus clear SSH troubleshooting errors when connectivity or authentication fails.~~
+- ~~Implement versioned staging of `resources/generated-sbx-kit` (and later `devcontainerMcp.js`) into `~/.tauren/runtime/<version>/` on a Remote - SSH host.~~
+- ~~Adapt `SandboxLifecycle`, `SbxSshTransport` (nested `ssh -T <host> ssh -T <sandbox>.sbx ...`), `listSbxSessions`, Trace Origin session reading, and session deletion to use `SandboxHostTransport`.~~
+- ~~**Test gate:** Unit tests with fake SSH executables verify remote command quoting, nested SSH transport startup and disposal, remote asset staging, remote session listing/deletion, and actionable SSH failure diagnostics. In the Multipass Remote - SSH suite, verify staging `resources/generated-sbx-kit` into the VM, running `sbx` lifecycle commands over SSH, opening a nested `ssh -T <vm> ssh -T <sandbox>.sbx` protocol handshake, and listing/deleting persisted sessions in the VM.~~
 
 ### 4. Switch Tauren to the UI extension host and add Docker devcontainer discovery
 

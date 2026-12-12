@@ -1,10 +1,12 @@
 import { constants, existsSync, type Stats } from 'fs';
 import { lstat, open, readdir, readFile, realpath, stat, type FileHandle } from 'fs/promises';
 import { homedir } from 'os';
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'path';
+import { dirname, extname, isAbsolute, join, posix as posixPath, relative, resolve, sep } from 'path';
+import { Readable } from 'node:stream';
 import { parseJsonlRecords } from '@tauren/shared/sessions/jsonl';
 import { readSessionJsonlHeader } from '../pi/sessionJsonl';
 import { readSessionSummary } from '@tauren/shared/sessions/sessionSummaryParser';
+import type { SandboxHostTransport } from '../sbx/hostTransport';
 import type { ListPiSessionsOptions, PiSessionCandidate, RawSessionInfo, SessionListItem } from './types';
 import { decorateSessionTree } from '@tauren/shared/sessions/sessionTree';
 import { mapWithConcurrency } from '../shared/mapWithConcurrency';
@@ -19,6 +21,8 @@ export type SbxSessionScope = {
   /** Canonical absolute paths returned by the provider's SBX path resolver. */
   sbxSessionStore?: string;
   sbxWorkspace?: string;
+  /** Optional host transport for reading session files on a Remote - SSH host. */
+  hostTransport?: SandboxHostTransport;
 };
 
 type SbxSessionListOptions = SbxSessionScope & Pick<
@@ -26,7 +30,8 @@ type SbxSessionListOptions = SbxSessionScope & Pick<
 >;
 
 type SbxSessionFile = SessionFileStats & {
-  handle: FileHandle;
+  handle?: FileHandle;
+  content?: string;
   workspace: string;
 };
 
@@ -51,12 +56,12 @@ export async function listSbxSessions(options: SbxSessionListOptions): Promise<S
 
     try {
       const summary = await readSessionSummary(file.path, file.stats, streamSbxSession(file));
-      if (!summary || !await matchesWorkspace(summary.cwd, file.workspace)) return undefined;
+      if (!summary || !await matchesWorkspace(summary.cwd, file.workspace, options.hostTransport)) return undefined;
       return { session: markSessionMetadataReady({ ...summary, cwd: file.workspace }), bytes: file.stats.size };
     } catch {
       return undefined;
     } finally {
-      await file.handle.close();
+      await file.handle?.close();
     }
   });
   const ready = entries.filter((entry) => entry !== undefined);
@@ -85,7 +90,7 @@ export async function discoverSbxSessionFiles(options: SbxSessionScope, explicit
           if (first) {
             first = false;
             if (!isRecord(record) || record.type !== 'session' || typeof record.id !== 'string'
-              || !await matchesWorkspace(record.cwd, file.workspace)) return;
+              || !await matchesWorkspace(record.cwd, file.workspace, options.hostTransport)) return;
             yield { ...record, cwd: file.workspace };
           } else {
             // A second header must not change the workspace during a scan.
@@ -94,14 +99,44 @@ export async function discoverSbxSessionFiles(options: SbxSessionScope, explicit
           }
         }
       } finally {
-        await file.handle.close();
+        await file.handle?.close();
       }
     }
   };
 }
 
 async function resolveSbxSessionFiles(options: SbxSessionScope, explicitFiles?: string[]) {
-  const { sbxSessionStore: store, sbxWorkspace: workspace } = options;
+  const { sbxSessionStore: store, sbxWorkspace: workspace, hostTransport } = options;
+  if (hostTransport?.kind === 'ssh') {
+    if (store && workspace && posixPath.isAbsolute(store) && posixPath.isAbsolute(workspace)) {
+      const fromWorkspace = posixPath.relative(workspace, store);
+      if (fromWorkspace === '..' || fromWorkspace.startsWith('../') || posixPath.isAbsolute(fromWorkspace)) {
+        try {
+          if (
+            await isCanonicalDirectory(store, hostTransport) &&
+            await isCanonicalDirectory(workspace, hostTransport)
+          ) {
+            const files = explicitFiles
+              ?? (await hostTransport.readdir(store)).map((name) => posixPath.join(store, name));
+            return {
+              sessionFiles: files.filter(
+                (filePath) =>
+                  posixPath.resolve(filePath) === filePath &&
+                  posixPath.dirname(filePath) === store &&
+                  posixPath.extname(filePath) === '.jsonl'
+              ),
+              openFile: (filePath: string) =>
+                openRemoteSbxSessionFile(filePath, store, workspace, hostTransport)
+            };
+          }
+        } catch {
+          // A missing or inaccessible remote SBX store never triggers local Pi discovery.
+        }
+      }
+    }
+    return { sessionFiles: [], openFile: async (_path: string) => undefined };
+  }
+
   if (store && workspace && isAbsolute(store) && isAbsolute(workspace)) {
     const fromWorkspace = relative(workspace, store);
     if (fromWorkspace === '..' || fromWorkspace.startsWith(`..${sep}`) || isAbsolute(fromWorkspace)) {
@@ -121,8 +156,48 @@ async function resolveSbxSessionFiles(options: SbxSessionScope, explicitFiles?: 
   return { sessionFiles: [], openFile: async (_path: string) => undefined };
 }
 
-async function isCanonicalDirectory(path: string): Promise<boolean> {
-  return await realpath(path) === path && (await lstat(path)).isDirectory();
+async function isCanonicalDirectory(
+  targetPath: string,
+  hostTransport?: SandboxHostTransport
+): Promise<boolean> {
+  if (hostTransport?.kind === 'ssh') {
+    const resolved = await hostTransport.realpath(targetPath);
+    if (resolved !== targetPath) return false;
+    const entry = await hostTransport.lstat(targetPath);
+    return Boolean(entry?.isDirectory && !entry.isSymbolicLink);
+  }
+  return await realpath(targetPath) === targetPath && (await lstat(targetPath)).isDirectory();
+}
+
+async function openRemoteSbxSessionFile(
+  filePath: string,
+  store: string,
+  workspace: string,
+  hostTransport: SandboxHostTransport
+): Promise<SbxSessionFile | undefined> {
+  try {
+    if (!await isCanonicalDirectory(store, hostTransport)) return undefined;
+    const entry = await hostTransport.lstat(filePath);
+    if (!entry || !entry.isFile || entry.isSymbolicLink) return undefined;
+    if (await hostTransport.realpath(filePath) !== filePath) return undefined;
+
+    const content = await hostTransport.readFile(filePath);
+    const newline = content.indexOf('\n');
+    const firstLine = newline === -1 ? content : content.slice(0, newline);
+    if (Buffer.byteLength(firstLine, 'utf8') >= maxSbxHeaderBytes) return undefined;
+    const header: unknown = JSON.parse(firstLine);
+    if (!isRecord(header) || header.type !== 'session' || typeof header.id !== 'string'
+      || !await matchesWorkspace(header.cwd, workspace, hostTransport)) return undefined;
+
+    const stats = {
+      size: entry.size,
+      mtimeMs: entry.mtimeMs,
+      mtime: new Date(entry.mtimeMs)
+    } as Stats;
+    return { path: filePath, stats, content, workspace };
+  } catch {
+    return undefined;
+  }
 }
 
 async function openSbxSessionFile(path: string, store: string, workspace: string): Promise<SbxSessionFile | undefined> {
@@ -155,13 +230,25 @@ async function openSbxSessionFile(path: string, store: string, workspace: string
   }
 }
 
-async function matchesWorkspace(value: unknown, workspace: string): Promise<boolean> {
+async function matchesWorkspace(
+  value: unknown,
+  workspace: string,
+  hostTransport?: SandboxHostTransport
+): Promise<boolean> {
+  if (hostTransport?.kind === 'ssh') {
+    return typeof value === 'string' && posixPath.isAbsolute(value)
+      && await hostTransport.realpath(value) === workspace
+      && await isCanonicalDirectory(workspace, hostTransport);
+  }
   return typeof value === 'string' && isAbsolute(value)
     && await realpath(value) === workspace && await isCanonicalDirectory(workspace);
 }
 
-function streamSbxSession({ handle }: SbxSessionFile) {
-  return handle.createReadStream({ encoding: 'utf8', start: 0, autoClose: false });
+function streamSbxSession({ handle, content }: SbxSessionFile) {
+  if (handle) {
+    return handle.createReadStream({ encoding: 'utf8', start: 0, autoClose: false });
+  }
+  return Readable.from([content ?? '']);
 }
 
 async function listSessionCandidatesFromDir(sessionDir: string): Promise<PiSessionCandidate[]> {

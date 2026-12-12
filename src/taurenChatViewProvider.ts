@@ -17,7 +17,12 @@ import { getErrorMessage } from './controller/errors';
 import type { WebviewLane, WebviewMessage, WebviewPerfEvent, WebviewScrollCommand, WebviewSessionItem, WebviewStartupResourceSection, WebviewStateMessage } from './webviewProtocol/types';
 import { type AgentClientFactory, type AgentClient } from './agent/clientTypes';
 import type { AgentClientOptions } from './agent/types';
-import { createSbxExtensionClient, resolveSbxWorkspace } from './sbx/extensionClient';
+import {
+  createSandboxHostTransportForWorkspace,
+  createSbxExtensionClient,
+  resolveSbxWorkspace
+} from './sbx/extensionClient';
+import type { SandboxHostTransport } from './sbx/hostTransport';
 import { listAgentSessions } from './sessions/agentSessionList';
 import { discoverSbxSessionFiles } from './sessions/piSessionList';
 import type { CustomUiHostMessage } from './extensionUi/customUiHost';
@@ -96,7 +101,12 @@ type ConfiguredAgentClientDependencies = {
   extensionUi: ExtensionUi;
   showNotification: (message: string, notifyType: string) => void;
   onExtensionLoadError: (path: string, error: string) => void;
-  sbx?: { extensionDirectory: string; workspace?: string; onDiagnostic: (message: string) => void };
+  sbx?: {
+    extensionDirectory: string;
+    workspace?: string;
+    onDiagnostic: (message: string) => void;
+    hostTransport?: SandboxHostTransport;
+  };
 };
 
 type PendingPerfBoundary = {
@@ -118,7 +128,8 @@ export function createConfiguredAgentClient(
     { ...options, extensionUi: options.extensionUi ?? dependencies.extensionUi },
     dependencies.sbx.extensionDirectory,
     dependencies.sbx.workspace,
-    dependencies.sbx.onDiagnostic
+    dependencies.sbx.onDiagnostic,
+    dependencies.sbx.hostTransport
   );
 }
 
@@ -250,8 +261,12 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       extensionUi,
       showNotification: (message, notifyType) => this.showNotification(message, notifyType),
       onExtensionLoadError: (path, error) => this.writeExtensionLoadError(path, error),
-      sbx: { extensionDirectory: this.extensionUri.fsPath, workspace: this.workspaceCwdProvider(),
-        onDiagnostic: message => this.writeSandboxDiagnostic(message) }
+      sbx: {
+        extensionDirectory: this.extensionUri.fsPath,
+        workspace: this.workspaceCwdProvider(),
+        onDiagnostic: message => this.writeSandboxDiagnostic(message),
+        hostTransport: this.getSandboxHostTransport()
+      }
     }));
     const initialSessionFile = this.sanitizeInitialSessionFile(readCurrentSessionFile(this.workspaceState));
 
@@ -395,10 +410,18 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   ): Promise<WebviewSessionItem[]> {
     const timer = this.perf.start('sessionList.load');
     let metrics: { sessionCount: number; totalBytes: number; cacheHits: number; cacheMisses: number } | undefined;
-    const scope = await resolveSbxWorkspace(cwd, this.extensionUri.fsPath, message => this.writeSandboxDiagnostic(message));
+    const hostTransport = this.getSandboxHostTransport();
+    const scope = await resolveSbxWorkspace(
+      cwd,
+      this.extensionUri.fsPath,
+      message => this.writeSandboxDiagnostic(message),
+      undefined,
+      hostTransport
+    );
     const sessions = await listAgentSessions({
       sbxSessionStore: scope.sessionDirectory,
       sbxWorkspace: scope.workspace,
+      hostTransport,
       cwd,
       currentSessionFile,
       sessionMetadataCacheFile: getSessionMetadataCacheFile(this.sessionMetadataStorageUri),
@@ -945,15 +968,23 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       },
       async () => {
         const cwd = this.workspaceCwdProvider();
+        const hostTransport = this.getSandboxHostTransport();
         let match;
         try {
-          const scope = await resolveSbxWorkspace(cwd, this.extensionUri.fsPath, message => this.writeSandboxDiagnostic(message));
+          const scope = await resolveSbxWorkspace(
+            cwd,
+            this.extensionUri.fsPath,
+            message => this.writeSandboxDiagnostic(message),
+            undefined,
+            hostTransport
+          );
           match = await traceOrigin(
             createTraceOriginInputs(context, editor.document, pathMapper),
             {
               cwd,
               sbxSessionStore: scope.sessionDirectory,
               sbxWorkspace: scope.workspace,
+              hostTransport,
               currentSessionFile: readCurrentSessionFile(this.workspaceState)
             }
           );
@@ -1310,6 +1341,12 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     });
   }
 
+  private getSandboxHostTransport(): SandboxHostTransport {
+    return createSandboxHostTransportForWorkspace(
+      vscode.workspace.workspaceFolders?.[0]?.uri
+    );
+  }
+
   private getWorkspacePathMapper(): WorkspacePathMapper | undefined {
     const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
     const sandboxHostRoot = this.workspaceCwdProvider()?.trim();
@@ -1496,6 +1533,12 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
 
     await this.validateSbxSessionDeletionTargets([{ sessionPath, displayName }]);
 
+    const hostTransport = this.getSandboxHostTransport();
+    if (hostTransport.kind === 'ssh') {
+      await hostTransport.rmFile(sessionPath);
+      return 'deleted';
+    }
+
     const uri = vscode.Uri.file(sessionPath);
     if (!useTrash) {
       await this.deleteWorkspaceFile(uri, { useTrash: false });
@@ -1527,6 +1570,10 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   private supportsTrash(): boolean {
+    if (this.getSandboxHostTransport().kind === 'ssh') {
+      return false;
+    }
+
     if (!vscode.workspace.getConfiguration('files').get<boolean>('enableTrash', true)) {
       return false;
     }
@@ -1591,13 +1638,20 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   private async validateSbxSessionDeletionTargets(targets: readonly BatchSessionDeletionTarget[]): Promise<void> {
+    const hostTransport = this.getSandboxHostTransport();
     const scope = await resolveSbxWorkspace(
       this.workspaceCwdProvider(),
       this.extensionUri.fsPath,
-      (message) => this.writeSandboxDiagnostic(message)
+      (message) => this.writeSandboxDiagnostic(message),
+      undefined,
+      hostTransport
     );
     const discovery = await discoverSbxSessionFiles(
-      { sbxSessionStore: scope.sessionDirectory, sbxWorkspace: scope.workspace },
+      {
+        sbxSessionStore: scope.sessionDirectory,
+        sbxWorkspace: scope.workspace,
+        hostTransport
+      },
       targets.map((target) => target.sessionPath)
     );
 
@@ -1622,8 +1676,22 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     let firstError: string | undefined;
     const deletedPaths: string[] = [];
 
+    const hostTransport = this.getSandboxHostTransport();
+
     for (let index = 0; index < targets.length; index += 1) {
       const target = targets[index];
+
+      if (hostTransport.kind === 'ssh') {
+        try {
+          await hostTransport.rmFile(target.sessionPath);
+          deletedPaths.push(target.sessionPath);
+          usedPermanentDelete = true;
+        } catch (error) {
+          firstError ??= getErrorMessage(error);
+        }
+        continue;
+      }
+
       const uri = vscode.Uri.file(target.sessionPath);
 
       try {

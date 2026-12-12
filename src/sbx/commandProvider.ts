@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import type { SandboxHostTransport } from './hostTransport';
+import { SandboxLifecycleError } from './process';
 
 /** Configured as data, not a shell command string. Workspace settings UI is wired
  * separately; all callers must supply the current workspace trust decision.
@@ -42,6 +44,8 @@ export interface ProviderExecutionOptions {
   maxOutputBytes?: number;
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
+  /** Optional host transport for executing `pi-sbx command` on a Remote - SSH host. */
+  hostTransport?: SandboxHostTransport;
 }
 
 /** Build the hardcoded `pi-sbx command` provider configuration with verbatim user arguments. */
@@ -271,6 +275,40 @@ export async function runCommandProvider(configuration: CommandProviderConfigura
   const timeout = options.timeoutMs ?? 30_000;
   const limit = options.maxOutputBytes ?? 1024 * 1024;
   if (!Number.isFinite(timeout) || timeout <= 0 || !Number.isSafeInteger(limit) || limit <= 0) throw new Error('Invalid provider execution limits');
+  if (options.hostTransport?.kind === 'ssh') {
+    const transport = options.hostTransport;
+    return serializeWorkspaceProvider(options.workspace, options.signal, async () => {
+      let result;
+      try {
+        result = await transport.runCommand(
+          {
+            executable: configuration.executable,
+            args: configuration.args,
+            cwd: options.workspace
+          },
+          { timeoutMs: timeout, maxOutputBytes: limit, signal: options.signal }
+        );
+      } catch (error) {
+        if (error instanceof SandboxLifecycleError) {
+          if (error.kind === 'cancelled') {
+            throw new Error('Sandbox command provider cancelled', { cause: error });
+          }
+          if (error.kind === 'timeout') {
+            throw new Error('Sandbox command provider timed out', { cause: error });
+          }
+          if (error.kind === 'ssh') {
+            throw error;
+          }
+          throw new Error(`Sandbox command provider failed (${error.message})`, { cause: error });
+        }
+        throw error;
+      }
+      return {
+        response: parseCommandProviderResponse(result.stdout),
+        stderr: result.stderr
+      };
+    });
+  }
   return serializeWorkspaceProvider(options.workspace, options.signal, () => new Promise((resolve, reject) => {
     const child = spawn(configuration.executable, configuration.args, {
       cwd: options.workspace,

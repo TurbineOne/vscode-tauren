@@ -707,6 +707,7 @@
     "test:sbx-kit:smoke": "node scripts/smoke-sbx-kit.js",
     "test:multipass:unit": "node --test scripts/fixtures/multipass-remote/harness.test.js",
     "test:multipass:smoke": "node --test scripts/multipass-remote.smoke.test.js",
+    "test:multipass:transport": "npm run compile && node --test scripts/multipass-remote.transport.test.js",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",

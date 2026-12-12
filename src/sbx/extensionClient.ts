@@ -3,15 +3,56 @@ import path from 'node:path';
 import * as vscode from 'vscode';
 import type { AgentClientOptions } from '../agent/types';
 import { getSbxSettings } from '../settings/taurenSettings';
+import { parseWorkspaceAuthority } from '../workspace/workspaceAuthority';
 import { composeSandboxCommand } from './commandComposition';
 import { packagedSandboxKits, runPiSbxCommand } from './commandProvider';
 import { resolveExistingWorkspace } from './configuration';
+import {
+  LocalSandboxHostTransport,
+  SshSandboxHostTransport,
+  type SandboxHostTransport
+} from './hostTransport';
+import { stageServerMixinKit } from './remoteAssetStaging';
 import { SbxClient } from './sbxClient';
+
+/**
+ * Resolves the appropriate `SandboxHostTransport` for the active VS Code
+ * workspace URI (`LocalSandboxHostTransport` for local workspaces and local
+ * devcontainers, `SshSandboxHostTransport` for Remote - SSH workspaces).
+ */
+export function createSandboxHostTransportForWorkspace(
+  workspaceUri: vscode.Uri | undefined = vscode.workspace.workspaceFolders?.[0]?.uri
+): SandboxHostTransport {
+  if (!workspaceUri) {
+    return new LocalSandboxHostTransport();
+  }
+
+  const target = parseWorkspaceAuthority(workspaceUri);
+  if (target.kind === 'ssh') {
+    return new SshSandboxHostTransport({ sshHost: target.sshHost });
+  }
+
+  return new LocalSandboxHostTransport();
+}
 
 /** SBX needs a real project mount. Never substitute the Pi home-directory fallback. */
 function requireWorkspace(workspace: string | undefined): string {
   if (!workspace) throw new Error('Open a local workspace folder before using Docker Sandboxes.');
   return workspace;
+}
+
+function readServerMixinManifest(
+  serverMixinDirectory: string
+): { extensionVersion: string; serverVersion: string; piSdkVersion: string } {
+  try {
+    const value = JSON.parse(readFileSync(path.join(serverMixinDirectory, 'build-manifest.json'), 'utf8'));
+    if (!value || !['extensionVersion', 'serverVersion', 'piSdkVersion'].every(key => typeof value[key] === 'string' && value[key])) {
+      throw new Error('Invalid manifest');
+    }
+    return value;
+  } catch (cause) {
+    throw new Error('Tauren’s Docker Sandboxes kit is missing or invalid. Reinstall the extension or rebuild its sandbox kits.', { cause });
+  }
 }
 
 /** Resolve the same store and identity for discovery and the client, without starting a VM.
@@ -22,18 +63,36 @@ export async function resolveSbxWorkspace(
   workspace: string | undefined,
   extensionDirectory: string,
   onDiagnostic?: (message: string) => void,
-  env?: NodeJS.ProcessEnv
+  env?: NodeJS.ProcessEnv,
+  hostTransport?: SandboxHostTransport
 ) {
-  const canonicalWorkspace = await resolveExistingWorkspace(requireWorkspace(workspace));
+  const canonicalWorkspace = await resolveExistingWorkspace(
+    requireWorkspace(workspace),
+    hostTransport
+  );
   const settings = getSbxSettings();
   const kits = packagedSandboxKits(extensionDirectory);
+  const stagedKit =
+    hostTransport?.kind === 'ssh'
+      ? await stageServerMixinKit({
+          localKitDirectory: kits.serverMixinDirectory,
+          version: readServerMixinManifest(kits.serverMixinDirectory).extensionVersion,
+          hostTransport
+        })
+      : { serverMixinDirectory: kits.serverMixinDirectory };
   const result = await runPiSbxCommand(settings.commandArgs, {
     workspace: canonicalWorkspace,
     workspaceTrusted: vscode.workspace.isTrusted,
+    ...(hostTransport ? { hostTransport } : {}),
     ...(env ? { env } : {})
   });
   if (result.stderr) onDiagnostic?.(result.stderr);
-  const composed = await composeSandboxCommand(result.response, { ...settings, workspace: canonicalWorkspace, ...kits });
+  const composed = await composeSandboxCommand(result.response, {
+    ...settings,
+    workspace: canonicalWorkspace,
+    serverMixinDirectory: stagedKit.serverMixinDirectory,
+    ...(hostTransport ? { hostTransport } : {})
+  });
   return {
     workspace: composed.workspace,
     sandboxName: composed.sandboxName,
@@ -44,24 +103,21 @@ export async function resolveSbxWorkspace(
 
 /** Use the installed mixin's manifest, not the extension package version, to
  * check the server and Pi release lines at initialize. */
-export function createSbxExtensionClient(options: AgentClientOptions, extensionDirectory: string,
-  workspace: string | undefined, onDiagnostic: (message: string) => void): SbxClient {
+export function createSbxExtensionClient(
+  options: AgentClientOptions,
+  extensionDirectory: string,
+  workspace: string | undefined,
+  onDiagnostic: (message: string) => void,
+  hostTransport?: SandboxHostTransport
+): SbxClient {
   const cwd = requireWorkspace(workspace);
   if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before starting Docker Sandboxes.');
   const { serverMixinDirectory } = packagedSandboxKits(extensionDirectory);
-  let manifest: { extensionVersion: string; serverVersion: string; piSdkVersion: string };
-  try {
-    const value = JSON.parse(readFileSync(path.join(serverMixinDirectory, 'build-manifest.json'), 'utf8'));
-    if (!value || !['extensionVersion', 'serverVersion', 'piSdkVersion'].every(key => typeof value[key] === 'string' && value[key])) {
-      throw new Error('Invalid manifest');
-    }
-    manifest = value;
-  } catch (cause) {
-    throw new Error('Tauren’s Docker Sandboxes kit is missing or invalid. Reinstall the extension or rebuild its sandbox kits.', { cause });
-  }
+  const manifest = readServerMixinManifest(serverMixinDirectory);
   return new SbxClient({ ...options, cwd, lifecycle: {
     ...getSbxSettings(), extensionDirectory, workspace: cwd, workspaceTrusted: true,
     clientVersion: manifest.extensionVersion, expectedServerVersion: manifest.serverVersion,
-    expectedPiVersion: manifest.piSdkVersion, onDiagnostic
+    expectedPiVersion: manifest.piSdkVersion, onDiagnostic,
+    ...(hostTransport ? { hostTransport } : {})
   } });
 }

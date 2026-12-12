@@ -14,6 +14,8 @@ import {
   validateHostPath
 } from './configuration';
 
+import type { SandboxHostTransport } from './hostTransport';
+
 export interface SandboxCommandConfiguration {
   workspace: string;
   serverMixinDirectory: string;
@@ -23,6 +25,8 @@ export interface SandboxCommandConfiguration {
   sandboxName?: string;
   /** Optional fallback session directory when options.env.PI_CODING_AGENT_SESSION_DIR is not set. */
   sessionDirectory?: string;
+  /** Optional host transport for Remote - SSH path resolution. */
+  hostTransport?: SandboxHostTransport;
 }
 
 export interface SandboxCommand {
@@ -59,12 +63,16 @@ function validateExecutableAndSubcommand(command: string[]): string {
   return executable;
 }
 
-async function resolveAgentKit(rawAgent: string, mixin: string): Promise<string> {
+async function resolveAgentKit(
+  rawAgent: string,
+  mixin: string,
+  hostTransport?: SandboxHostTransport
+): Promise<string> {
   if (rawAgent.includes('${') || rawAgent.includes('@@@@') || rawAgent.startsWith('-')) {
     throw new Error('Provider kit must be literal, not a placeholder or flag');
   }
   const agent = path.posix.isAbsolute(rawAgent)
-    ? await canonicalDirectory(rawAgent, 'Agent kit directory')
+    ? await canonicalDirectory(rawAgent, 'Agent kit directory', hostTransport)
     : rawAgent;
   if (path.posix.isAbsolute(agent) && agent === mixin) {
     throw new Error('Server mixin cannot be the main sandbox kit');
@@ -103,31 +111,57 @@ async function resolveSandboxEnvironment(
 
   let sessionDirectory: string;
   if (Object.hasOwn(env, 'PI_CODING_AGENT_SESSION_DIR')) {
-    sessionDirectory = await canonicalDirectory(env.PI_CODING_AGENT_SESSION_DIR, 'Session directory');
+    sessionDirectory = await canonicalDirectory(
+      env.PI_CODING_AGENT_SESSION_DIR,
+      'Session directory',
+      config.hostTransport
+    );
   } else if (config.sessionDirectory !== undefined) {
-    sessionDirectory = await canonicalDirectory(config.sessionDirectory, 'Session directory');
+    sessionDirectory = await canonicalDirectory(
+      config.sessionDirectory,
+      'Session directory',
+      config.hostTransport
+    );
   } else {
-    const storageRoot = await resolveStorageRoot(config.storageRoot, config.homeDirectory);
-    sessionDirectory = await canonicalDirectory(path.posix.join(storageRoot, sandboxName, 'sessions'), 'Session directory');
+    const storageRoot = await resolveStorageRoot(
+      config.storageRoot,
+      config.homeDirectory,
+      config.hostTransport
+    );
+    sessionDirectory = await canonicalDirectory(
+      path.posix.join(storageRoot, sandboxName, 'sessions'),
+      'Session directory',
+      config.hostTransport
+    );
   }
   if (containsPath(workspace, sessionDirectory)) {
     throw new Error('Session directory must be outside workspace');
   }
   if (Object.hasOwn(env, 'PI_CODING_AGENT_DIR')) {
-    env.PI_CODING_AGENT_DIR = await canonicalDirectory(env.PI_CODING_AGENT_DIR, 'Agent directory');
+    env.PI_CODING_AGENT_DIR = await canonicalDirectory(
+      env.PI_CODING_AGENT_DIR,
+      'Agent directory',
+      config.hostTransport
+    );
   }
   env.PI_CODING_AGENT_SESSION_DIR = sessionDirectory;
   return { env, sessionDirectory };
 }
 
-async function resolveMixinKits(rawKits: string[] | undefined, mixin: string): Promise<string[]> {
+async function resolveMixinKits(
+  rawKits: string[] | undefined,
+  mixin: string,
+  hostTransport?: SandboxHostTransport
+): Promise<string[]> {
   const normalizedKits: string[] = [];
   const seenKits = new Set<string>();
   for (const item of rawKits ?? []) {
     if (item.includes('${') || item.includes('@@@@') || item.startsWith('-')) {
       throw new Error('Provider mixin kit must be literal, not a placeholder or flag');
     }
-    const normalized = path.posix.isAbsolute(item) ? await canonicalDirectory(item, 'Mixin kit directory') : item;
+    const normalized = path.posix.isAbsolute(item)
+      ? await canonicalDirectory(item, 'Mixin kit directory', hostTransport)
+      : item;
     if (normalized === mixin) {
       throw new Error('Provider must omit Tauren server mixin');
     }
@@ -140,17 +174,28 @@ async function resolveMixinKits(rawKits: string[] | undefined, mixin: string): P
   return [...normalizedKits, mixin];
 }
 
-async function parseWorkspaceMount(mount: string): Promise<ParsedMount> {
+async function parseWorkspaceMount(
+  mount: string,
+  hostTransport?: SandboxHostTransport
+): Promise<ParsedMount> {
   const parts = mount.split(':');
   if (parts.length > 3 || !parts[0] || parts.some(part => !part)
     || (parts.length === 3 && (parts[2] !== 'ro' || parts[1] === 'ro'))) {
     throw new Error('Invalid workspace mount');
   }
-  const source = await canonicalDirectory(parts[0], 'Workspace mount source');
+  const source = await canonicalDirectory(
+    parts[0],
+    'Workspace mount source',
+    hostTransport
+  );
   const readOnly = parts[1] === 'ro' || parts[2] === 'ro';
   let explicitTarget: string | undefined;
   if (parts[1] && parts[1] !== 'ro') {
-    validateHostPath(parts[1], 'Workspace mount target');
+    validateHostPath(
+      parts[1],
+      'Workspace mount target',
+      hostTransport?.kind === 'ssh'
+    );
     explicitTarget = path.posix.normalize(parts[1]);
   }
   return { source, target: explicitTarget ?? source, explicitTarget, readOnly };
@@ -163,12 +208,13 @@ function overlapsEither(first: string, second: string): boolean {
 async function resolveWorkspaceMounts(
   rawWorkspaces: string[],
   workspace: string,
-  sessionDirectory: string
+  sessionDirectory: string,
+  hostTransport?: SandboxHostTransport
 ): Promise<string[]> {
   if (rawWorkspaces.length === 0) {
     return [workspace, sessionDirectory];
   }
-  const primary = await parseWorkspaceMount(rawWorkspaces[0]);
+  const primary = await parseWorkspaceMount(rawWorkspaces[0], hostTransport);
   if (primary.readOnly || primary.source !== workspace || primary.target !== workspace) {
     throw new Error('Provider primary workspace must match the open Tauren workspace and be writable');
   }
@@ -179,7 +225,7 @@ async function resolveWorkspaceMounts(
   let hasSessionMount = false;
 
   for (const rawMount of rawWorkspaces.slice(1)) {
-    const mount = await parseWorkspaceMount(rawMount);
+    const mount = await parseWorkspaceMount(rawMount, hostTransport);
     if (overlapsEither(mount.source, workspace) || overlapsEither(mount.target, workspace)) {
       throw new Error('Provider workspace conflicts with Tauren primary workspace');
     }
@@ -255,13 +301,25 @@ export async function composeSandboxCommand(
     throw new Error('Tauren requires a direct workspace mount for Docker Sandboxes. Remove --clone from the command provider.');
   }
 
-  const workspace = await resolveExistingWorkspace(config.workspace);
-  const mixin = await canonicalDirectory(config.serverMixinDirectory, 'Server mixin directory');
-  const agent = await resolveAgentKit(spec.agent, mixin);
+  const workspace = await resolveExistingWorkspace(
+    config.workspace,
+    config.hostTransport
+  );
+  const mixin = await canonicalDirectory(
+    config.serverMixinDirectory,
+    'Server mixin directory',
+    config.hostTransport
+  );
+  const agent = await resolveAgentKit(spec.agent, mixin, config.hostTransport);
   const sandboxName = resolveSandboxIdentity(workspace, spec.options.name, config.sandboxName);
   const { env, sessionDirectory } = await resolveSandboxEnvironment(spec.options.env, workspace, sandboxName, config);
-  const kits = await resolveMixinKits(spec.options.kit, mixin);
-  const workspaces = await resolveWorkspaceMounts(spec.workspaces, workspace, sessionDirectory);
+  const kits = await resolveMixinKits(spec.options.kit, mixin, config.hostTransport);
+  const workspaces = await resolveWorkspaceMounts(
+    spec.workspaces,
+    workspace,
+    sessionDirectory,
+    config.hostTransport
+  );
 
   const composedSpec: PiSbxCommandSpecV1 = {
     version: 1,
