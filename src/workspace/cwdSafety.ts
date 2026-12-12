@@ -17,14 +17,21 @@ function getWorkspaceCwdState(cwd: string | undefined): WorkspaceCwdState {
     return { status: 'pending', reason: 'no workspace folder is available yet' };
   }
 
-  const resolved = path.resolve(trimmed);
-  const root = path.parse(resolved).root;
+  // Keep POSIX absolute paths (such as remote Linux workspaces) in POSIX form
+  // even when the UI extension host runs on Windows.
+  const pathApi = isPosixAbsolutePath(trimmed) ? path.posix : path;
+  const resolved = pathApi.resolve(trimmed);
+  const root = pathApi.parse(resolved).root;
 
   if (resolved === root) {
     return { status: 'unsafe', reason: `the workspace folder resolves to the filesystem root (${resolved})` };
   }
 
   return { status: 'ready', cwd: resolved };
+}
+
+function isPosixAbsolutePath(value: string): boolean {
+  return value.startsWith('/') && !value.startsWith('//');
 }
 
 export function getUnsafeCwdReason(cwd: string | undefined): string | undefined {

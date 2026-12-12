@@ -1,9 +1,16 @@
 import * as vscode from 'vscode';
 import type { PiPromptContextInput, PiPromptTraceOriginLinkedCommit } from '../prompt/types';
+import type { WorkspacePathMapper } from '../workspace/workspacePathMapper';
 import type { TraceOriginInput, TraceOriginMatch } from './sessionOriginTracer';
 
-export function createTraceOriginInputs(context: PiPromptContextInput[], document: vscode.TextDocument): TraceOriginInput[] {
-  const absolutePath = document.uri.scheme === 'file' ? document.uri.fsPath : undefined;
+export function createTraceOriginInputs(
+  context: PiPromptContextInput[],
+  document: vscode.TextDocument,
+  pathMapper?: WorkspacePathMapper
+): TraceOriginInput[] {
+  const absolutePath =
+    pathMapper?.uriToSandboxPath(document.uri) ??
+    (document.uri.scheme === 'file' ? document.uri.fsPath : undefined);
 
   return context.map((entry) => ({
     kind: entry.kind,

@@ -1,29 +1,77 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import {
+  getWorkspaceUriPath,
+  WorkspacePathMapper
+} from './workspacePathMapper';
 
 type WorkspaceFolderLike = Pick<vscode.WorkspaceFolder, 'uri'>;
 
-export function resolveWorkspaceFileUri(filePath: string): vscode.Uri | undefined {
-  return resolveWorkspaceFileUriInFolders(filePath, vscode.workspace.workspaceFolders ?? []);
+export function resolveWorkspaceFileUri(
+  filePath: string,
+  pathMapper?: WorkspacePathMapper
+): vscode.Uri | undefined {
+  if (pathMapper) {
+    return pathMapper.sandboxPathToUri(filePath);
+  }
+
+  return resolveWorkspaceFileUriInFolders(
+    filePath,
+    vscode.workspace.workspaceFolders ?? []
+  );
 }
 
-export function resolveFileReferenceUri(filePath: string): vscode.Uri | undefined {
-  return resolveFileReferenceUriInFolders(filePath, vscode.workspace.workspaceFolders ?? []);
+export function resolveFileReferenceUri(
+  filePath: string
+): vscode.Uri | undefined {
+  return resolveFileReferenceUriInFolders(
+    filePath,
+    vscode.workspace.workspaceFolders ?? []
+  );
 }
 
-export function resolveWorkspaceFileUriInFolders(filePath: string, workspaceFolders: readonly WorkspaceFolderLike[]): vscode.Uri | undefined {
-  const uri = resolveFileReferenceUriInFolders(filePath, workspaceFolders);
-  return uri ? resolveAbsoluteWorkspaceUri(uri.fsPath, workspaceFolders) : undefined;
+export function resolveWorkspaceFileUriInFolders(
+  filePath: string,
+  workspaceFolders: readonly WorkspaceFolderLike[]
+): vscode.Uri | undefined {
+  const normalizedInput = filePath.trim();
+
+  if (!normalizedInput || workspaceFolders.length === 0) {
+    return undefined;
+  }
+
+  // Match absolute paths and explicit URIs against any open workspace folder.
+  if (isAbsoluteOrUriReference(normalizedInput)) {
+    for (const folder of workspaceFolders) {
+      const resolved = createFolderPathMapper(folder).sandboxPathToUri(
+        normalizedInput
+      );
+
+      if (resolved) {
+        return resolved;
+      }
+    }
+
+    return undefined;
+  }
+
+  // Resolve relative paths only against the primary workspace folder.
+  return createFolderPathMapper(workspaceFolders[0]).sandboxPathToUri(
+    normalizedInput
+  );
 }
 
-export function resolveFileReferenceUriInFolders(filePath: string, workspaceFolders: readonly WorkspaceFolderLike[]): vscode.Uri | undefined {
+export function resolveFileReferenceUriInFolders(
+  filePath: string,
+  workspaceFolders: readonly WorkspaceFolderLike[]
+): vscode.Uri | undefined {
   const normalizedInput = filePath.trim();
 
   if (!normalizedInput) {
     return undefined;
   }
 
-  if (/^file:/i.test(normalizedInput)) {
+  if (/^(?:file|vscode-remote):/i.test(normalizedInput)) {
     try {
       return vscode.Uri.parse(normalizedInput);
     } catch {
@@ -31,7 +79,15 @@ export function resolveFileReferenceUriInFolders(filePath: string, workspaceFold
     }
   }
 
-  if (path.isAbsolute(normalizedInput)) {
+  const workspaceFolder = workspaceFolders[0];
+
+  if (path.isAbsolute(normalizedInput) || path.posix.isAbsolute(normalizedInput)) {
+    if (workspaceFolder?.uri.scheme === 'vscode-remote') {
+      return workspaceFolder.uri.with({
+        path: path.posix.normalize(normalizedInput)
+      });
+    }
+
     return vscode.Uri.file(path.normalize(normalizedInput));
   }
 
@@ -39,60 +95,79 @@ export function resolveFileReferenceUriInFolders(filePath: string, workspaceFold
     return undefined;
   }
 
-  const workspaceFolder = workspaceFolders[0];
-
   if (!workspaceFolder) {
     return undefined;
   }
 
-  return vscode.Uri.file(path.resolve(workspaceFolder.uri.fsPath, normalizedInput));
+  if (workspaceFolder.uri.scheme === 'vscode-remote') {
+    return workspaceFolder.uri.with({
+      path: path.posix.resolve(workspaceFolder.uri.path, normalizedInput)
+    });
+  }
+
+  return vscode.Uri.file(
+    path.resolve(workspaceFolder.uri.fsPath, normalizedInput)
+  );
 }
 
-export function resolveWorkspaceImageUri(src: string): vscode.Uri | undefined {
+export function resolveWorkspaceImageUri(
+  src: string,
+  pathMapper?: WorkspacePathMapper
+): vscode.Uri | undefined {
   const decodedPath = decodeImagePath(src);
 
   if (!decodedPath) {
     return undefined;
   }
 
-  if (decodedPath.startsWith('file:')) {
-    try {
-      const uri = vscode.Uri.parse(decodedPath);
-      return resolveAbsoluteWorkspaceUri(uri.fsPath) ?? uri;
-    } catch {
-      return undefined;
-    }
+  if (pathMapper) {
+    return pathMapper.sandboxPathToUri(decodedPath);
   }
 
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(decodedPath)) {
-    return undefined;
-  }
-
-  if (path.isAbsolute(decodedPath)) {
-    return resolveAbsoluteWorkspaceUri(decodedPath);
-  }
-
-  const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
-
-  if (!workspaceFolder) {
-    return undefined;
-  }
-
-  return resolveRelativeWorkspaceUri(workspaceFolder, decodedPath);
+  return resolveWorkspaceFileUriInFolders(
+    decodedPath,
+    vscode.workspace.workspaceFolders ?? []
+  );
 }
 
 export function isSupportedLocalImagePath(filePath: string): boolean {
   return /\.(?:png|jpe?g|gif|webp)$/i.test(filePath);
 }
 
-export function isUriInsideWorkspace(uri: vscode.Uri): boolean {
+export function isUriInsideWorkspace(
+  uri: vscode.Uri,
+  pathMapper?: WorkspacePathMapper
+): boolean {
+  if (pathMapper) {
+    return pathMapper.isUriInsideWorkspace(uri);
+  }
+
   const workspaceFolder = vscode.workspace.getWorkspaceFolder(uri);
 
   if (workspaceFolder) {
     return true;
   }
 
-  return (vscode.workspace.workspaceFolders ?? []).some((folder) => isPathInsidePath(uri.fsPath, folder.uri.fsPath));
+  return (vscode.workspace.workspaceFolders ?? []).some((folder) =>
+    createFolderPathMapper(folder).isUriInsideWorkspace(uri)
+  );
+}
+
+function createFolderPathMapper(
+  folder: WorkspaceFolderLike
+): WorkspacePathMapper {
+  return new WorkspacePathMapper({
+    workspaceUri: folder.uri,
+    sandboxHostRoot: getWorkspaceUriPath(folder.uri)
+  });
+}
+
+function isAbsoluteOrUriReference(value: string): boolean {
+  return (
+    /^(?:file|vscode-remote):/i.test(value) ||
+    path.isAbsolute(value) ||
+    path.posix.isAbsolute(value)
+  );
 }
 
 function decodeImagePath(src: string): string | undefined {
@@ -107,29 +182,4 @@ function decodeImagePath(src: string): string | undefined {
   } catch {
     return withoutFragment;
   }
-}
-
-function resolveAbsoluteWorkspaceUri(
-  filePath: string,
-  workspaceFolders: readonly WorkspaceFolderLike[] = vscode.workspace.workspaceFolders ?? []
-): vscode.Uri | undefined {
-  const normalizedPath = path.normalize(filePath);
-  const workspaceFolder = workspaceFolders.find((folder) => isPathInsidePath(normalizedPath, folder.uri.fsPath));
-
-  if (!workspaceFolder) {
-    return undefined;
-  }
-
-  const relativePath = path.relative(workspaceFolder.uri.fsPath, normalizedPath);
-  return resolveRelativeWorkspaceUri(workspaceFolder, relativePath);
-}
-
-function resolveRelativeWorkspaceUri(workspaceFolder: WorkspaceFolderLike, relativePath: string): vscode.Uri {
-  const parts = relativePath.replace(/\\/g, '/').split('/').filter((part) => part.length > 0);
-  return vscode.Uri.joinPath(workspaceFolder.uri, ...parts);
-}
-
-function isPathInsidePath(candidatePath: string, rootPath: string): boolean {
-  const relativePath = path.relative(rootPath, candidatePath);
-  return relativePath === '' || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath));
 }

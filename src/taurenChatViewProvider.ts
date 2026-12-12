@@ -47,6 +47,10 @@ import {
 import { readSessionJsonlHeaderCwdSync } from './pi/sessionJsonl';
 import { getPiStartupCwdState, isSafeWorkspaceCwd, getUnsafeCwdReason } from './workspace/cwdSafety';
 import {
+  getWorkspaceUriPath,
+  WorkspacePathMapper
+} from './workspace/workspacePathMapper';
+import {
   isSupportedLocalImagePath,
   isUriInsideWorkspace,
   resolveWorkspaceFileUri,
@@ -164,7 +168,10 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   private readonly pendingToastMessages: Array<{ message: string; kind: 'success' | 'warning' | 'error' }> = [];
   private readonly controller: TaurenSessionManager;
   private readonly codeRenderer = new ShikiCodeRenderer();
-  private readonly sessionDiffViewer = new SessionDiffViewer((message, notifyType) => this.showNotification(message, notifyType));
+  private readonly sessionDiffViewer = new SessionDiffViewer(
+    (message, notifyType) => this.showNotification(message, notifyType),
+    (filePath) => this.getWorkspacePathMapper()?.sandboxPathToUri(filePath)
+  );
   private readonly changeReviewController = new ChangeReviewController({
     host: createVscodeChangeReviewHost(
       new ChangeReviewViewer(),
@@ -203,7 +210,10 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     createClient: AgentClientFactory | undefined = undefined,
     private readonly workspaceState?: vscode.Memento,
     private readonly globalState?: vscode.Memento,
-    private readonly workspaceCwdProvider: () => string | undefined = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+    private readonly workspaceCwdProvider: () => string | undefined = () => {
+      const folderUri = vscode.workspace.workspaceFolders?.[0]?.uri;
+      return folderUri ? getWorkspaceUriPath(folderUri) : undefined;
+    },
     private readonly devRenderInstrumentation = false,
     private readonly sessionMetadataStorageUri?: vscode.Uri,
     private readonly voiceStorageUri?: vscode.Uri
@@ -719,7 +729,10 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       return;
     }
 
-    const context = createPromptContextFromEditor(editor);
+    const context = createPromptContextFromEditor(
+      editor,
+      this.getWorkspacePathMapper()
+    );
 
     if (context.length === 0) {
       this.showNotification('No file context is available for the active editor.', 'warning');
@@ -749,8 +762,10 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     const attachments: PiPromptImageAttachment[] = [];
     const rejected: string[] = [];
 
+    const pathMapper = this.getWorkspacePathMapper();
+
     for (const uri of uris) {
-      const result = await createPromptImageAttachment(uri);
+      const result = await createPromptImageAttachment(uri, pathMapper);
 
       if (typeof result === 'string') {
         rejected.push(result);
@@ -855,15 +870,17 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       }
     }
 
+    const pathMapper = this.getWorkspacePathMapper();
+
     for (const uriText of message.uris) {
-      const uri = parseDroppedPromptImageUri(uriText);
+      const uri = parseDroppedPromptImageUri(uriText, pathMapper);
 
       if (!uri) {
         rejected.push('Cannot read dropped attachment.');
         continue;
       }
 
-      const result = await createPromptImageAttachment(uri);
+      const result = await createPromptImageAttachment(uri, pathMapper);
 
       if (typeof result === 'string') {
         rejected.push(result);
@@ -912,7 +929,8 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       return;
     }
 
-    const context = createPromptContextFromEditor(editor);
+    const pathMapper = this.getWorkspacePathMapper();
+    const context = createPromptContextFromEditor(editor, pathMapper);
 
     if (context.length === 0) {
       this.showNotification('No file context is available for the active editor.', 'warning');
@@ -930,12 +948,15 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
         let match;
         try {
           const scope = await resolveSbxWorkspace(cwd, this.extensionUri.fsPath, message => this.writeSandboxDiagnostic(message));
-          match = await traceOrigin(createTraceOriginInputs(context, editor.document), {
-            cwd,
-            sbxSessionStore: scope.sessionDirectory,
-            sbxWorkspace: scope.workspace,
-            currentSessionFile: readCurrentSessionFile(this.workspaceState)
-          });
+          match = await traceOrigin(
+            createTraceOriginInputs(context, editor.document, pathMapper),
+            {
+              cwd,
+              sbxSessionStore: scope.sessionDirectory,
+              sbxWorkspace: scope.workspace,
+              currentSessionFile: readCurrentSessionFile(this.workspaceState)
+            }
+          );
         } catch (error) {
           this.showNotification(`Tauren could not trace session history: ${error instanceof Error ? error.message : String(error)}`, 'error');
           return;
@@ -1289,11 +1310,32 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     });
   }
 
-  private async resolveLocalImageUri(src: string): Promise<vscode.Uri | undefined> {
-    const uri = resolveWorkspaceImageUri(src);
+  private getWorkspacePathMapper(): WorkspacePathMapper | undefined {
+    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+    const sandboxHostRoot = this.workspaceCwdProvider()?.trim();
 
-    if (!uri || !isSupportedLocalImagePath(uri.fsPath) || !isUriInsideWorkspace(uri)
-      || !await this.isSbxWorkspaceFile(uri)) {
+    if (!workspaceFolder || !sandboxHostRoot) {
+      return undefined;
+    }
+
+    return new WorkspacePathMapper({
+      workspaceUri: workspaceFolder.uri,
+      sandboxHostRoot
+    });
+  }
+
+  private async resolveLocalImageUri(src: string): Promise<vscode.Uri | undefined> {
+    const pathMapper = this.getWorkspacePathMapper();
+    const uri = resolveWorkspaceImageUri(src, pathMapper);
+    const imagePath = uri ? getWorkspaceUriPath(uri) : undefined;
+
+    if (
+      !uri ||
+      !imagePath ||
+      !isSupportedLocalImagePath(imagePath) ||
+      !isUriInsideWorkspace(uri, pathMapper) ||
+      !await this.isSbxWorkspaceFile(uri)
+    ) {
       return undefined;
     }
 
@@ -1313,7 +1355,18 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   /** Sandbox file references must resolve to the directly mounted host workspace. */
   private async isSbxWorkspaceFile(uri: vscode.Uri): Promise<boolean> {
     const workspace = this.workspaceCwdProvider();
-    if (!workspace || uri.scheme !== 'file') return false;
+    if (!workspace) {
+      return false;
+    }
+
+    if (uri.scheme === 'vscode-remote') {
+      return this.getWorkspacePathMapper()?.isUriInsideWorkspace(uri) ?? false;
+    }
+
+    if (uri.scheme !== 'file') {
+      return false;
+    }
+
     try {
       const relative = path.relative(await realpath(workspace), await realpath(uri.fsPath));
       return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
@@ -1321,7 +1374,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   private async openFileReference(filePath: string, line?: number, column?: number): Promise<void> {
-    const uri = resolveWorkspaceFileUri(filePath);
+    const uri = resolveWorkspaceFileUri(filePath, this.getWorkspacePathMapper());
 
     if (!uri) {
       const hasWorkspace = (vscode.workspace.workspaceFolders?.length ?? 0) > 0;
@@ -1802,8 +1855,14 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       return;
     }
 
-    if (uri?.scheme === 'file') {
-      this.controller.recordSessionDiffFileChange(uri.fsPath);
+    if (uri) {
+      const sandboxPath =
+        this.getWorkspacePathMapper()?.uriToSandboxPath(uri) ??
+        (uri.scheme === 'file' ? uri.fsPath : undefined);
+
+      if (sandboxPath) {
+        this.controller.recordSessionDiffFileChange(sandboxPath);
+      }
     }
 
     this.stopSessionDiffStatsRefreshTimer();

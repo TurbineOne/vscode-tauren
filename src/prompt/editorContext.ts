@@ -1,11 +1,15 @@
 import * as vscode from 'vscode';
 import { getSessionDiffDocumentContext } from '../diff/sessionDiffUri';
+import type { WorkspacePathMapper } from '../workspace/workspacePathMapper';
 import type { PiPromptContextInput } from './types';
 
-export function createPromptContextFromEditor(editor: vscode.TextEditor): PiPromptContextInput[] {
+export function createPromptContextFromEditor(
+  editor: vscode.TextEditor,
+  pathMapper?: WorkspacePathMapper
+): PiPromptContextInput[] {
   const document = editor.document;
   const diffContext = getSessionDiffDocumentContext(document.uri);
-  const path = diffContext?.path ?? getDocumentContextPath(document);
+  const path = diffContext?.path ?? getDocumentContextPath(document, pathMapper);
 
   if (!path) {
     return [];
@@ -56,8 +60,17 @@ export function createPromptContextFromEditor(editor: vscode.TextEditor): PiProm
   }];
 }
 
-function getDocumentContextPath(document: vscode.TextDocument): string {
-  if (document.uri.scheme === 'file') {
+function getDocumentContextPath(
+  document: vscode.TextDocument,
+  pathMapper?: WorkspacePathMapper
+): string {
+  const mappedRelativePath = pathMapper?.uriToRelativePath(document.uri);
+
+  if (mappedRelativePath) {
+    return mappedRelativePath;
+  }
+
+  if (document.uri.scheme === 'file' || document.uri.scheme === 'vscode-remote') {
     return vscode.workspace.asRelativePath(document.uri, false);
   }
 

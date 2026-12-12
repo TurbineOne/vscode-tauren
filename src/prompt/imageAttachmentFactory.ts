@@ -1,5 +1,9 @@
 import * as vscode from 'vscode';
 import {
+  getWorkspaceUriPath,
+  type WorkspacePathMapper
+} from '../workspace/workspacePathMapper';
+import {
   getPromptImageTooLargeMessage,
   getSupportedPromptImageMimeType,
   getUnsupportedPromptImageMessage,
@@ -23,9 +27,14 @@ export type DroppedPromptImageFile = {
   sizeBytes: number;
 };
 
-export async function createPromptImageAttachment(uri: vscode.Uri): Promise<PromptImageAttachment | string> {
-  const mimeType = getSupportedPromptImageMimeType(uri.fsPath);
-  const label = getPathBasename(uri.fsPath);
+export async function createPromptImageAttachment(
+  uri: vscode.Uri,
+  pathMapper?: WorkspacePathMapper
+): Promise<PromptImageAttachment | string> {
+  const displayPath =
+    pathMapper?.uriToSandboxPath(uri) ?? getWorkspaceUriPath(uri);
+  const mimeType = getSupportedPromptImageMimeType(displayPath);
+  const label = getPathBasename(displayPath);
 
   if (!mimeType) {
     return getUnsupportedPromptImageMessage(label);
@@ -59,7 +68,7 @@ export async function createPromptImageAttachment(uri: vscode.Uri): Promise<Prom
     data: Buffer.from(data).toString('base64'),
     mimeType,
     label,
-    title: uri.fsPath,
+    title: displayPath,
     sizeBytes: stat.size
   };
 }
@@ -87,10 +96,17 @@ export function createPromptImageAttachmentFromDroppedFile(file: DroppedPromptIm
   };
 }
 
-export function parseDroppedPromptImageUri(value: string): vscode.Uri | undefined {
+export function parseDroppedPromptImageUri(
+  value: string,
+  pathMapper?: WorkspacePathMapper
+): vscode.Uri | undefined {
   try {
-    if (/^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('/') || value.startsWith('\\\\')) {
-      return vscode.Uri.file(value);
+    if (
+      /^[a-zA-Z]:[\\/]/.test(value) ||
+      value.startsWith('/') ||
+      value.startsWith('\\\\')
+    ) {
+      return pathMapper?.sandboxPathToUri(value) ?? vscode.Uri.file(value);
     }
 
     const uri = vscode.Uri.parse(value, true);

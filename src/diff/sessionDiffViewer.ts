@@ -20,7 +20,8 @@ export class SessionDiffViewer implements vscode.TextDocumentContentProvider, vs
   private diffViewGeneration = 0;
 
   public constructor(
-    private readonly showNotification: (message: string, notifyType: string) => void
+    private readonly showNotification: (message: string, notifyType: string) => void,
+    private readonly resolveWorkspaceUri?: (filePath: string) => vscode.Uri | undefined
   ) {
     this.disposables = [
       vscode.workspace.registerTextDocumentContentProvider(sessionDiffScheme, this),
@@ -103,7 +104,7 @@ export class SessionDiffViewer implements vscode.TextDocumentContentProvider, vs
     this.rememberDocumentContent(modifiedUri, diff.modifiedContent, generation);
 
     return {
-      label: vscode.Uri.file(diff.absolutePath),
+      label: resolveSessionDiffLabelUri(diff, this.resolveWorkspaceUri),
       original: { uri: originalUri, content: diff.originalContent },
       modified: { uri: modifiedUri, content: diff.modifiedContent }
     };
@@ -170,6 +171,23 @@ export class SessionDiffViewer implements vscode.TextDocumentContentProvider, vs
       }
     }
   }
+}
+
+export function resolveSessionDiffLabelUri(
+  diff: Pick<SessionFileDiff, 'path' | 'absolutePath'>,
+  resolveWorkspaceUri?: (filePath: string) => vscode.Uri | undefined
+): vscode.Uri {
+  if (resolveWorkspaceUri) {
+    const mapped =
+      resolveWorkspaceUri(diff.absolutePath) ??
+      (diff.path ? resolveWorkspaceUri(diff.path) : undefined);
+
+    if (mapped) {
+      return mapped;
+    }
+  }
+
+  return vscode.Uri.file(diff.absolutePath);
 }
 
 function normalizeDiffPath(filePath: string): string {
