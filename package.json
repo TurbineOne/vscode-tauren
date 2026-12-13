@@ -681,6 +681,25 @@
           "type": "boolean",
           "default": false,
           "description": "Open each proposed edit or write in a VS Code diff editor before applying it, allowing you to accept, reject, or steer per change."
+        },
+        "tauren.devcontainer.enableBashMcp": {
+          "type": "boolean",
+          "default": true,
+          "description": "Register and load Tauren's isolated devcontainer_bash MCP tool when opened in a devcontainer workspace so Pi can run builds and tests inside the devcontainer."
+        },
+        "tauren.devcontainer.cacheDirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Optional directories relative to the devcontainer user's $HOME (for example, go, .cache/go-build, or .npm) to bind-mount read-write inside the devcontainer_bash bubblewrap sandbox."
+        },
+        "tauren.devcontainer.commandTimeoutSeconds": {
+          "type": "number",
+          "default": 300,
+          "minimum": 1,
+          "description": "Maximum runtime in seconds for a single devcontainer_bash tool invocation."
         }
       }
     }
@@ -688,7 +707,7 @@
   "scripts": {
     "clean": "node scripts/clean.js",
     "vscode:prepublish": "npm run compile",
-    "compile": "npm run clean && npm run compile:shared && npm run compile:webview && npm run compile:sbx-kit && tsc -p ./ && npm run compile:devcontainer-mcp",
+    "compile": "npm run clean && npm run compile:shared && npm run compile:webview && npm run compile:sbx-kit && npm run compile:devcontainer-mcp && tsc -p ./",
     "compile:devcontainer-mcp": "node scripts/build-devcontainer-mcp.js",
     "compile:webview": "node scripts/build-webview.js",
     "sync:vendor": "node scripts/sync-vendor-deps.js",
@@ -709,7 +728,7 @@
     "test": "npm run test:shared && npm run test:sandbox-server && npm run compile -- --pretty false && vscode-test",
     "test:sbx-kit": "node --test scripts/sbx-kit.test.js",
     "test:sbx-kit:smoke": "node scripts/smoke-sbx-kit.js",
-    "test:multipass": "npm run compile && node --test --test-concurrency=1 scripts/fixtures/multipass-remote/harness.test.js scripts/multipass-remote.smoke.test.js scripts/multipass-remote.transport.test.js scripts/multipass-remote.discovery.test.js scripts/multipass-remote.mcp.test.js",
+    "test:multipass": "npm run compile && node --test --test-concurrency=1 scripts/fixtures/multipass-remote/harness.test.js scripts/multipass-remote.smoke.test.js scripts/multipass-remote.transport.test.js scripts/multipass-remote.discovery.test.js scripts/multipass-remote.mcp.test.js scripts/multipass-remote.mcp-bridge.test.js",
     "test:multipass:unit": "node --test scripts/fixtures/multipass-remote/harness.test.js",
     "test:multipass:smoke": "node --test scripts/multipass-remote.smoke.test.js",
     "test:multipass:transport": "npm run compile && node --test scripts/multipass-remote.transport.test.js",
@@ -717,6 +736,7 @@
     "test:docker:mcp": "npm run compile && node --test scripts/devcontainer-mcp.docker.test.js",
     "test:multipass:discovery": "npm run compile && node --test scripts/multipass-remote.discovery.test.js",
     "test:multipass:mcp": "npm run compile && node --test scripts/multipass-remote.mcp.test.js",
+    "test:multipass:bridge": "npm run compile && node --test scripts/multipass-remote.mcp-bridge.test.js",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",

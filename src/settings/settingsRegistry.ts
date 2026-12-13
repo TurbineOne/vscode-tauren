@@ -2,6 +2,9 @@ export type TaurenSettingId =
   | 'tauren.piSbx.commandArgs'
   | 'tauren.piSbx.storageRoot'
   | 'tauren.piSbx.sandboxName'
+  | 'tauren.devcontainer.enableBashMcp'
+  | 'tauren.devcontainer.cacheDirs'
+  | 'tauren.devcontainer.commandTimeoutSeconds'
   | 'tauren.outputColors'
   | 'tauren.animationsEnabled'
   | 'tauren.showWelcome'
@@ -250,6 +253,38 @@ export const settingDefinitions = [
     control: 'text',
     defaultValue: '',
     helper: 'Leave empty to use options.name from `pi-sbx command` or derive the name from the workspace folder.',
+    liveBehavior: 'reload'
+  },
+  {
+    id: 'tauren.devcontainer.enableBashMcp',
+    owner: 'tauren',
+    section: 'runtime',
+    label: 'Devcontainer bash MCP bridge',
+    description: 'Attach the isolated devcontainer_bash MCP tool when opened in a devcontainer workspace.',
+    control: 'toggle',
+    defaultValue: true,
+    helper: 'Requires bubblewrap (`bwrap`) inside the devcontainer. Disable to keep Pi strictly inside the sbx microVM.',
+    liveBehavior: 'reload'
+  },
+  {
+    id: 'tauren.devcontainer.cacheDirs',
+    owner: 'tauren',
+    section: 'runtime',
+    label: 'Devcontainer cache directories',
+    description: 'Directories under $HOME (such as go, .cache/go-build, or .npm) bind-mounted read-write inside devcontainer_bash.',
+    control: 'stringList',
+    defaultValue: [],
+    helper: 'Paths must stay inside the devcontainer user home directory; ".." traversal is rejected.',
+    liveBehavior: 'reload'
+  },
+  {
+    id: 'tauren.devcontainer.commandTimeoutSeconds',
+    owner: 'tauren',
+    section: 'runtime',
+    label: 'Devcontainer command timeout (seconds)',
+    description: 'Maximum runtime in seconds for a single devcontainer_bash invocation.',
+    control: 'text',
+    defaultValue: '300',
     liveBehavior: 'reload'
   },
   {

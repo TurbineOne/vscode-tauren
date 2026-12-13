@@ -53,6 +53,16 @@ export interface SandboxLifecycleOptions extends SandboxPathOptions {
    * running `pi-sbx` and `sbx`).
    */
   resolveWorkspace?: () => Promise<string>;
+  /**
+   * Optional hook invoked once the sandbox is running and SSH-ready, right
+   * before the Pi server starts. Used to register and load the per-sandbox
+   * `devcontainer_bash` MCP bridge before Pi queries `sbx-gateway`.
+   */
+  onSandboxReady?: (context: {
+    sandboxName: string;
+    hostTransport: SandboxHostTransport;
+    commandOptions: CommandOptions;
+  }) => Promise<void>;
   /** Register reverse UI/event handlers before initialize can emit SDK events. */
   configureConnection?: (connection: MessageConnection) => void;
   commandProvider?: (workspace: string, signal?: AbortSignal) => Promise<CommandProviderResult>;
@@ -255,6 +265,12 @@ export class SandboxLifecycle {
 
     throwIfCancelled(signal);
     const nodePath = await this.waitForSsh(paths.sandboxName, hostTransport, signal);
+    throwIfCancelled(signal);
+    await this.options.onSandboxReady?.({
+      sandboxName: paths.sandboxName,
+      hostTransport,
+      commandOptions
+    });
     const serverPath = this.options.serverPath ?? '/home/agent/.tauren/server/dist/main.js';
     let transport: SbxSshTransport | undefined;
     try {

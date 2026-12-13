@@ -17,6 +17,54 @@ export interface SbxSettings {
   sandboxName?: string;
 }
 
+export interface DevcontainerSettings {
+  enableBashMcp: boolean;
+  cacheDirs: string[];
+  commandTimeoutSeconds: number;
+}
+
+const defaultDevcontainerCommandTimeoutSeconds = 300;
+
+/** Read and validate `tauren.devcontainer.*` settings. */
+export function getDevcontainerSettings(): DevcontainerSettings {
+  const configuration = vscode.workspace.getConfiguration('tauren');
+  const enableBashMcp = configuration.get<boolean>(
+    'devcontainer.enableBashMcp',
+    true
+  );
+  const rawCacheDirs = configuration.get<unknown>('devcontainer.cacheDirs', []);
+  const rawTimeout = configuration.get<unknown>(
+    'devcontainer.commandTimeoutSeconds',
+    defaultDevcontainerCommandTimeoutSeconds
+  );
+
+  const cacheDirs = Array.isArray(rawCacheDirs)
+    ? rawCacheDirs.filter(
+        (entry): entry is string =>
+          typeof entry === 'string' &&
+          entry.trim().length > 0 &&
+          !entry.includes('\0')
+      )
+    : [];
+
+  const parsedTimeout =
+    typeof rawTimeout === 'number'
+      ? rawTimeout
+      : typeof rawTimeout === 'string'
+        ? Number(rawTimeout)
+        : NaN;
+  const commandTimeoutSeconds =
+    Number.isFinite(parsedTimeout) && parsedTimeout >= 1
+      ? Math.floor(parsedTimeout)
+      : defaultDevcontainerCommandTimeoutSeconds;
+
+  return {
+    enableBashMcp,
+    cacheDirs,
+    commandTimeoutSeconds
+  };
+}
+
 const piSbxCommandArgsKey = 'piSbx.commandArgs';
 const piSbxStorageRootKey = 'piSbx.storageRoot';
 const piSbxSandboxNameKey = 'piSbx.sandboxName';
@@ -203,12 +251,16 @@ export function getTaurenSettingValues(globalState?: vscode.Memento): Partial<Re
   const commandArgs = configuration.get<unknown>(piSbxCommandArgsKey, []);
   const storageRoot = configuration.get<unknown>(piSbxStorageRootKey, defaultSbxStorageRoot);
   const sandboxName = configuration.get<unknown>(piSbxSandboxNameKey, '');
+  const devcontainerSettings = getDevcontainerSettings();
   return {
     'tauren.piSbx.commandArgs': Array.isArray(commandArgs) && commandArgs.every((entry): entry is string => typeof entry === 'string' && !entry.includes('\0'))
       ? [...commandArgs]
       : [],
     'tauren.piSbx.storageRoot': typeof storageRoot === 'string' ? storageRoot : defaultSbxStorageRoot,
     'tauren.piSbx.sandboxName': typeof sandboxName === 'string' ? sandboxName : '',
+    'tauren.devcontainer.enableBashMcp': devcontainerSettings.enableBashMcp,
+    'tauren.devcontainer.cacheDirs': [...devcontainerSettings.cacheDirs],
+    'tauren.devcontainer.commandTimeoutSeconds': String(devcontainerSettings.commandTimeoutSeconds),
     'tauren.outputColors': getOutputColorsSetting(),
     'tauren.animationsEnabled': getAnimationsEnabledSetting(),
     'tauren.showWelcome': getShowWelcomeSetting(globalState),
@@ -242,9 +294,22 @@ export function getTaurenSettingValues(globalState?: vscode.Memento): Partial<Re
 export async function updateTaurenSetting(id: TaurenSettingId, value: SettingValue): Promise<void> {
   const configKey = id.slice('tauren.'.length);
 
-  if (Array.isArray(value) && id !== 'tauren.piSbx.commandArgs') {
+  if (
+    Array.isArray(value) &&
+    id !== 'tauren.piSbx.commandArgs' &&
+    id !== 'tauren.devcontainer.cacheDirs'
+  ) {
     throw new Error(`Unsupported Tauren setting value for ${id}.`);
   }
 
-  await vscode.workspace.getConfiguration('tauren').update(configKey, value, vscode.ConfigurationTarget.Global);
+  let storedValue: SettingValue | number = value;
+  if (id === 'tauren.devcontainer.commandTimeoutSeconds' && typeof value === 'string') {
+    const parsed = Number(value.trim());
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      throw new Error('tauren.devcontainer.commandTimeoutSeconds must be a positive number.');
+    }
+    storedValue = Math.floor(parsed);
+  }
+
+  await vscode.workspace.getConfiguration('tauren').update(configKey, storedValue, vscode.ConfigurationTarget.Global);
 }

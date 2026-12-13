@@ -9,6 +9,7 @@
  * temporary directory before being swapped into place atomically.
  */
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { quoteRemoteArgument } from '@tauren/shared/ssh/serverLaunch';
@@ -130,6 +131,89 @@ function validateVersionSegment(version: string): void {
       `Invalid Tauren runtime staging version: "${version}"`
     );
   }
+}
+
+export interface StageDevcontainerMcpOptions {
+  /** Local absolute path to `out/devcontainerMcp.js`. */
+  localScriptPath: string;
+  /** Extension version used to namespace `~/.tauren/runtime/<version>`. */
+  version: string;
+  /** Target sandbox host transport (`local` or `ssh`). */
+  hostTransport: SandboxHostTransport;
+  /** Optional command timeout and cancellation signal. */
+  commandOptions?: CommandOptions;
+}
+
+export interface StagedDevcontainerMcpResult {
+  /** Path to `devcontainerMcp.js` usable by `sbx mcp add` on the host. */
+  scriptPath: string;
+  /** True when the script was uploaded during this call; false when reused/local. */
+  staged: boolean;
+}
+
+/**
+ * Ensures `out/devcontainerMcp.js` is present on the sandbox host under
+ * `~/.tauren/runtime/<version>/devcontainerMcp.js` when using a Remote - SSH
+ * host. Compares a companion `.sha256` marker so repeated runs skip uploading
+ * when the bundle has not changed, and swaps the uploaded file atomically.
+ */
+export async function stageDevcontainerMcpScript(
+  options: StageDevcontainerMcpOptions
+): Promise<StagedDevcontainerMcpResult> {
+  const { localScriptPath, version, hostTransport, commandOptions } = options;
+
+  if (hostTransport.kind === 'local') {
+    return {
+      scriptPath: localScriptPath,
+      staged: false
+    };
+  }
+
+  validateVersionSegment(version);
+  throwIfCancelled(commandOptions?.signal);
+
+  const scriptBuffer = await fs.readFile(localScriptPath);
+  const localHash = createHash('sha256').update(scriptBuffer).digest('hex');
+
+  const remoteHome = await hostTransport.getHomeDirectory(commandOptions);
+  const versionDir = path.posix.join(remoteHome, '.tauren', 'runtime', version);
+  const targetScriptPath = path.posix.join(versionDir, 'devcontainerMcp.js');
+  const hashMarkerPath = path.posix.join(versionDir, 'devcontainerMcp.sha256');
+
+  const remoteHash = (
+    await readOptionalRemoteFile(hostTransport, hashMarkerPath, commandOptions)
+  )?.trim();
+  if (remoteHash === localHash) {
+    return {
+      scriptPath: targetScriptPath,
+      staged: false
+    };
+  }
+
+  const nonce = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+  const tmpScriptPath = `${targetScriptPath}.tmp.${nonce}`;
+  const tmpHashPath = `${hashMarkerPath}.tmp.${nonce}`;
+
+  const remoteScript = [
+    'set -eu',
+    `mkdir -p ${quoteRemoteArgument(versionDir)}`,
+    `cat > ${quoteRemoteArgument(tmpScriptPath)}`,
+    `chmod 755 ${quoteRemoteArgument(tmpScriptPath)}`,
+    `mv -f ${quoteRemoteArgument(tmpScriptPath)} ${quoteRemoteArgument(targetScriptPath)}`,
+    `printf '%s\\n' ${quoteRemoteArgument(localHash)} > ${quoteRemoteArgument(tmpHashPath)}`,
+    `mv -f ${quoteRemoteArgument(tmpHashPath)} ${quoteRemoteArgument(hashMarkerPath)}`
+  ].join(' && ');
+
+  await hostTransport.runCommandWithStdin(
+    { executable: 'sh', args: ['-c', remoteScript] },
+    scriptBuffer,
+    commandOptions
+  );
+
+  return {
+    scriptPath: targetScriptPath,
+    staged: true
+  };
 }
 
 async function readOptionalLocalFile(

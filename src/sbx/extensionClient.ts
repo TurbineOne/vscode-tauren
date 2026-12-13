@@ -15,6 +15,7 @@ import {
   SshSandboxHostTransport,
   type SandboxHostTransport
 } from './hostTransport';
+import type { SandboxLifecycleOptions } from './lifecycle';
 import { stageServerMixinKit } from './remoteAssetStaging';
 import { SbxClient } from './sbxClient';
 
@@ -114,7 +115,8 @@ export function createSbxExtensionClient(
   workspace: string | undefined,
   onDiagnostic: (message: string) => void,
   hostTransport?: SandboxHostTransport,
-  resolveWorkspace?: () => Promise<string>
+  resolveWorkspace?: () => Promise<string>,
+  onSandboxReady?: SandboxLifecycleOptions['onSandboxReady']
 ): SbxClient {
   const cwd = requireWorkspace(workspace);
   if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before starting Docker Sandboxes.');
@@ -125,6 +127,7 @@ export function createSbxExtensionClient(
     clientVersion: manifest.extensionVersion, expectedServerVersion: manifest.serverVersion,
     expectedPiVersion: manifest.piSdkVersion, onDiagnostic,
     ...(hostTransport ? { hostTransport } : {}),
-    ...(resolveWorkspace ? { resolveWorkspace } : {})
+    ...(resolveWorkspace ? { resolveWorkspace } : {}),
+    ...(onSandboxReady ? { onSandboxReady } : {})
   } });
 }

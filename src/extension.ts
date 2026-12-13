@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { taurenChatViewType, TaurenChatViewProvider } from './taurenChatViewProvider';
 
+let activeProvider: TaurenChatViewProvider | undefined;
+
 export function activate(context: vscode.ExtensionContext): void {
   const provider = new TaurenChatViewProvider(
     context.extensionUri,
@@ -12,6 +14,7 @@ export function activate(context: vscode.ExtensionContext): void {
     context.storageUri ?? context.globalStorageUri,
     context.globalStorageUri
   );
+  activeProvider = provider;
 
   context.subscriptions.push(
     provider,
@@ -51,4 +54,10 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 }
 
-export function deactivate(): void {}
+export async function deactivate(): Promise<void> {
+  const provider = activeProvider;
+  activeProvider = undefined;
+  if (provider) {
+    await provider.disposeAsync();
+  }
+}

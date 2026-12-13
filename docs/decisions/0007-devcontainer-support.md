@@ -172,15 +172,15 @@ Implement this design in seven small, independently verifiable increments. Run `
 - ~~Fail closed with an actionable error message if `bwrap` is missing or blocked by the container's security profile.~~
 - ~~**Test gate:** Unit tests cover MCP JSON-RPC framing, argument-vector construction, `cacheDirs` validation (rejecting `..` traversal and absolute paths outside `$HOME`), timeout/cancellation handling, and fail-closed diagnostics. In the Multipass Remote - SSH suite, run a privileged test devcontainer with `bubblewrap`, bind-mounted `$HOME`, and `/var/run/docker.sock` inside the VM, register the staged MCP server with `sbx mcp add` and `sbx mcp load`, verify that `devcontainer_bash` executes workspace commands as `remoteUser` and writes to configured `cacheDirs`, verify that reading `$HOME/.ssh`, accessing `/var/run/docker.sock`, and running `sudo` all fail inside `bwrap`, and verify fail-closed behavior against a container without `bwrap`.~~
 
-### 6. Integrate per-sandbox `sbx mcp` lifecycle and settings into Tauren
+### ~~6. Integrate per-sandbox `sbx mcp` lifecycle and settings into Tauren~~
 
-Wire automatic staging, registration, loading, and cleanup of the devcontainer MCP server into Tauren's sandbox lifecycle and expose user settings.
+~~Wire automatic staging, registration, loading, and cleanup of the devcontainer MCP server into Tauren's sandbox lifecycle and expose user settings.~~
 
-- Add `src/devcontainer/mcpBridge.ts` to stage `devcontainerMcp.js` (when targeting a Remote - SSH host) and run `sbx mcp add`, `sbx mcp load <name> --sandbox <sandbox>`, `sbx mcp unload`, and `sbx mcp rm` via `SandboxHostTransport` using a sandbox-scoped server name (`tauren-dc-<sandboxName>`).
-- Add `tauren.devcontainer.enableBashMcp`, `tauren.devcontainer.cacheDirs`, and `tauren.devcontainer.commandTimeoutSeconds` to `package.json`, `src/settings/settingsRegistry.ts`, and `src/settings/taurenSettings.ts`.
-- Verify how Pi inside the sandbox reacts to `tools/list_changed` after `sbx mcp load`, ensuring `devcontainer_bash` is registered before or immediately upon session initialization so users do not need a manual `/reload`.
-- Ensure clean teardown on extension deactivation and safe idempotent re-registration if a previous VS Code window crashed and left a stale `tauren-dc-<sandboxName>` entry.
-- **Test gate:** Unit tests verify `sbx mcp` command composition (local and Remote - SSH), idempotent re-registration, cleanup on disposal, and opt-out behavior when `enableBashMcp` is disabled. In the Multipass Remote - SSH suite, verify the full automated lifecycle over SSH into the VM: staging `devcontainerMcp.js`, registering and loading `tauren-dc-<sandboxName>`, confirming Pi discovers `devcontainer_bash` inside the `sbx` microVM, and confirming `sbx mcp unload` and `sbx mcp rm` leave no stale registrations on disposal.
+- ~~Add `src/devcontainer/mcpBridge.ts` to stage `devcontainerMcp.js` (when targeting a Remote - SSH host) and run `sbx mcp add`, `sbx mcp load <name> --sandbox <sandbox>`, `sbx mcp unload`, and `sbx mcp rm` via `SandboxHostTransport` using a sandbox-scoped server name (`tauren-dc-<sandboxName>`).~~
+- ~~Add `tauren.devcontainer.enableBashMcp`, `tauren.devcontainer.cacheDirs`, and `tauren.devcontainer.commandTimeoutSeconds` to `package.json`, `src/settings/settingsRegistry.ts`, and `src/settings/taurenSettings.ts`.~~
+- ~~Verify how Pi inside the sandbox reacts to `tools/list_changed` after `sbx mcp load`, ensuring `devcontainer_bash` is registered before or immediately upon session initialization so users do not need a manual `/reload`.~~
+- ~~Ensure clean teardown on extension deactivation and safe idempotent re-registration if a previous VS Code window crashed and left a stale `tauren-dc-<sandboxName>` entry.~~
+- ~~**Test gate:** Unit tests verify `sbx mcp` command composition (local and Remote - SSH), idempotent re-registration, cleanup on disposal, and opt-out behavior when `enableBashMcp` is disabled. In the Multipass Remote - SSH suite, verify the full automated lifecycle over SSH into the VM: staging `devcontainerMcp.js`, registering and loading `tauren-dc-<sandboxName>`, confirming Pi discovers `devcontainer_bash` inside the `sbx` microVM, and confirming `sbx mcp unload` and `sbx mcp rm` leave no stale registrations on disposal.~~
 
 ### 7. Update documentation and run end-to-end verification
 

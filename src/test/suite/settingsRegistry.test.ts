@@ -15,7 +15,23 @@ suite('Settings registry', () => {
     );
     assert.deepStrictEqual(
       getSettingsForSection('runtime').map((setting) => setting.id),
-      ['tauren.piSbx.commandArgs', 'tauren.piSbx.storageRoot', 'tauren.piSbx.sandboxName', 'defaultProvider', 'defaultModel', 'defaultThinkingLevel', 'hideThinkingBlock', 'quietStartup', 'compaction.enabled', 'retry.enabled', 'steeringMode', 'followUpMode']
+      [
+        'tauren.piSbx.commandArgs',
+        'tauren.piSbx.storageRoot',
+        'tauren.piSbx.sandboxName',
+        'tauren.devcontainer.enableBashMcp',
+        'tauren.devcontainer.cacheDirs',
+        'tauren.devcontainer.commandTimeoutSeconds',
+        'defaultProvider',
+        'defaultModel',
+        'defaultThinkingLevel',
+        'hideThinkingBlock',
+        'quietStartup',
+        'compaction.enabled',
+        'retry.enabled',
+        'steeringMode',
+        'followUpMode'
+      ]
     );
     assert.ok(
       !settingsSections.some((section) => (section.id as string) === 'login'),

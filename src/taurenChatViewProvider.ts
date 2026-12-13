@@ -23,6 +23,8 @@ import {
   RemoteName,
   type DevcontainerInfo
 } from './devcontainer/discovery';
+import { DevcontainerMcpBridge } from './devcontainer/mcpBridge';
+import type { SandboxLifecycleOptions } from './sbx/lifecycle';
 import {
   createSandboxHostTransportForWorkspace,
   createSbxExtensionClient,
@@ -79,6 +81,7 @@ import {
   getConfirmSessionDeletionSetting,
   getCustomUiThemeSetting,
   getDebugPerformanceSetting,
+  getDevcontainerSettings,
   getOutputColorsSetting,
   getPerChangeDiffReviewEnabledSetting,
   getReadyScriptEnabledSetting,
@@ -113,6 +116,7 @@ type ConfiguredAgentClientDependencies = {
     onDiagnostic: (message: string) => void;
     hostTransport?: SandboxHostTransport;
     resolveWorkspace?: () => Promise<string>;
+    onSandboxReady?: SandboxLifecycleOptions['onSandboxReady'];
   };
 };
 
@@ -137,7 +141,8 @@ export function createConfiguredAgentClient(
     dependencies.sbx.workspace,
     dependencies.sbx.onDiagnostic,
     dependencies.sbx.hostTransport,
-    dependencies.sbx.resolveWorkspace
+    dependencies.sbx.resolveWorkspace,
+    dependencies.sbx.onSandboxReady
   );
 }
 
@@ -226,6 +231,8 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   private readonly hasCustomWorkspaceCwdProvider: boolean;
   private resolvedDevcontainer: DevcontainerInfo | undefined;
   private devcontainerDiscoveryPromise: Promise<DevcontainerInfo | undefined> | undefined;
+  private devcontainerMcpBridge: DevcontainerMcpBridge | undefined;
+  private devcontainerMcpBridgeSandboxName: string | undefined;
 
   public constructor(
     private readonly extensionUri: vscode.Uri,
@@ -284,6 +291,9 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
             throw new Error('Open a local workspace folder before using Docker Sandboxes.');
           }
           return resolved;
+        },
+        onSandboxReady: async ({ sandboxName, hostTransport, commandOptions }) => {
+          await this.attachDevcontainerMcpBridge(sandboxName, hostTransport, commandOptions);
         }
       }
     }));
@@ -464,7 +474,12 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     return sessions;
   }
 
+  public async disposeAsync(): Promise<void> {
+    await this.disposeDevcontainerMcpBridge();
+  }
+
   public dispose(): void {
+    void this.disposeDevcontainerMcpBridge();
     this.abortPendingComposerCompletion();
     this.setSidebarFocusContext(false);
     this.setBusyContext(false);
@@ -1430,6 +1445,60 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     }
     const devcontainer = await this.ensureDevcontainerResolved();
     return devcontainer?.localFolder ?? this.workspaceCwdProvider();
+  }
+
+  private async attachDevcontainerMcpBridge(
+    sandboxName: string,
+    hostTransport: SandboxHostTransport,
+    commandOptions?: { timeoutMs?: number; signal?: AbortSignal }
+  ): Promise<void> {
+    const devcontainer = await this.ensureDevcontainerResolved();
+    if (!devcontainer) {
+      return;
+    }
+
+    const settings = getDevcontainerSettings();
+    if (!settings.enableBashMcp) {
+      await this.disposeDevcontainerMcpBridge();
+      return;
+    }
+
+    if (
+      this.devcontainerMcpBridge &&
+      this.devcontainerMcpBridgeSandboxName !== sandboxName
+    ) {
+      await this.disposeDevcontainerMcpBridge();
+    }
+
+    const extensionVersion =
+      (vscode.extensions.getExtension('kaiwood.tauren')?.packageJSON as
+        | { version?: string }
+        | undefined)?.version ?? '0.0.0';
+
+    const bridge = new DevcontainerMcpBridge({
+      sandboxName,
+      extensionDirectory: this.extensionUri.fsPath,
+      extensionVersion,
+      devcontainer,
+      hostTransport,
+      enabled: settings.enableBashMcp,
+      cacheDirs: settings.cacheDirs,
+      commandTimeoutSeconds: settings.commandTimeoutSeconds,
+      onDiagnostic: (message) => this.writeSandboxDiagnostic(message)
+    });
+
+    await bridge.attach(commandOptions);
+    this.devcontainerMcpBridge = bridge;
+    this.devcontainerMcpBridgeSandboxName = sandboxName;
+  }
+
+  private async disposeDevcontainerMcpBridge(): Promise<void> {
+    const bridge = this.devcontainerMcpBridge;
+    this.devcontainerMcpBridge = undefined;
+    this.devcontainerMcpBridgeSandboxName = undefined;
+    if (bridge) {
+      await bridge.dispose().catch(() => undefined);
+    }
   }
 
   private getWorkspacePathMapper(): WorkspacePathMapper | undefined {
