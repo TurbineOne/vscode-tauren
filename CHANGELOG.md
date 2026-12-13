@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-13
+
 - Fix Remote - SSH and devcontainer sandbox startup by resolving the remote user's login-shell `PATH` over OpenSSH, registering Pi's built-in `mcp`, `codemode`, and `tool-search` extensions in `sandbox-server`, expanding `${localEnv:VAR}` placeholders in devcontainer `remoteUser` metadata, fixing `TaurenChatViewProvider`'s workspace provider detection so devcontainer discovery and MCP attachment run in production, and hashing `sandbox-server` dist chunks in `build-manifest.json` so remote kit staging updates reliably.
 
 ## [0.4.0] - 2026-12-13
