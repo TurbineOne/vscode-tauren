@@ -72,6 +72,48 @@ suite('SandboxHostTransport and workspaceAuthority', () => {
       cmd,
       "cd '/home/dev/my '\\''repo'\\''' && exec 'pi-sbx' 'command' '--arg=a'\\''b' '$HOME' 'space here; rm -rf /'"
     );
+
+    const withPath = formatRemoteHostCommand(
+      { executable: 'pi-sbx', args: ['command'] },
+      '/home/dev/.local/bin:/usr/bin'
+    );
+    assert.strictEqual(
+      withPath,
+      "PATH='/home/dev/.local/bin:/usr/bin'; export PATH; 'pi-sbx' 'command'"
+    );
+  });
+
+  test('SshSandboxHostTransport probes remote login PATH once and exports it on commands', async () => {
+    const commands: string[] = [];
+    const transport = new SshSandboxHostTransport({
+      sshHost: 'devbox',
+      runLocalCommand: async (cmd) => {
+        const remoteScript = cmd.args[cmd.args.length - 1] ?? '';
+        commands.push(remoteScript);
+        if (remoteScript.includes('__TAUREN_PATH_START__')) {
+          return {
+            stdout:
+              'Welcome MOTD\n__TAUREN_PATH_START__/home/dev/.local/bin:/usr/bin:/usr/bin__TAUREN_PATH_END__\n',
+            stderr: ''
+          };
+        }
+        return { stdout: 'ok', stderr: '' };
+      }
+    });
+
+    await transport.runCommand({ executable: 'pi-sbx', args: ['command'] });
+    await transport.runCommand({ executable: 'sbx', args: ['ls'] });
+
+    // 1 login-PATH probe + 2 commands (cached on second command).
+    assert.strictEqual(commands.length, 3);
+    assert.strictEqual(
+      commands[1],
+      "PATH='/home/dev/.local/bin:/usr/bin'; export PATH; 'pi-sbx' 'command'"
+    );
+    assert.strictEqual(
+      commands[2],
+      "PATH='/home/dev/.local/bin:/usr/bin'; export PATH; 'sbx' 'ls'"
+    );
   });
 
   test('SshSandboxHostTransport wraps OpenSSH exit 255 as ssh error and preserves remote command exits', async () => {

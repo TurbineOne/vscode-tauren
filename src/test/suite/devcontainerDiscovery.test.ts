@@ -8,6 +8,7 @@ import {
   DevcontainerDiscoveryError,
   discoverDevcontainer,
   isDevcontainerRemoteName,
+  parseDockerInspectContainer,
   RemoteName
 } from '../../devcontainer/discovery';
 import { LocalSandboxHostTransport } from '../../sbx/hostTransport';
@@ -153,5 +154,65 @@ suite('Devcontainer discovery (non-Docker unit checks)', () => {
       }),
       undefined
     );
+  });
+
+  test('parseDockerInspectContainer expands ${localEnv:VAR} remoteUser and falls back to Config.User', () => {
+    const originalUser = process.env.USER;
+    process.env.USER = 'joshua';
+    try {
+      const expanded = parseDockerInspectContainer({
+        Id: 'abc123def456',
+        Name: '/onbodyos_devcontainer-devcontainer-1',
+        Config: {
+          User: 'fallbackuser',
+          Labels: {
+            'devcontainer.local_folder': '/home/joshua/TurbineOne/OnBodyOS',
+            'devcontainer.metadata': JSON.stringify([
+              { remoteUser: '${localEnv:USER}' }
+            ])
+          }
+        },
+        Mounts: []
+      });
+      assert.strictEqual(expanded?.remoteUser, 'joshua');
+
+      const withDefault = parseDockerInspectContainer({
+        Id: 'abc123def456',
+        Name: '/dev-default',
+        Config: {
+          User: 'fallbackuser',
+          Labels: {
+            'devcontainer.local_folder': '/home/joshua/repo',
+            'devcontainer.metadata': JSON.stringify([
+              { remoteUser: '${localEnv:TAUREN_UNSET_VAR_TEST:vscode}' }
+            ])
+          }
+        },
+        Mounts: []
+      });
+      assert.strictEqual(withDefault?.remoteUser, 'vscode');
+
+      const unresolved = parseDockerInspectContainer({
+        Id: 'abc123def456',
+        Name: '/dev-fallback',
+        Config: {
+          User: 'containeruser:1000',
+          Labels: {
+            'devcontainer.local_folder': '/home/joshua/repo',
+            'devcontainer.metadata': JSON.stringify([
+              { remoteUser: '${localEnv:TAUREN_UNSET_VAR_TEST}' }
+            ])
+          }
+        },
+        Mounts: []
+      });
+      assert.strictEqual(unresolved?.remoteUser, 'containeruser');
+    } finally {
+      if (originalUser === undefined) {
+        delete process.env.USER;
+      } else {
+        process.env.USER = originalUser;
+      }
+    }
   });
 });

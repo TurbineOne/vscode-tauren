@@ -241,6 +241,12 @@ export class SshSandboxHostTransport implements SandboxHostTransport {
   private readonly runLocal: CommandRunner;
   private readonly connectTimeoutMs: number;
   private cachedHomeDirectory?: string;
+  /**
+   * Lazily resolved login `PATH` from the remote host (plus standard user bin
+   * directories such as `~/.local/bin` and `/usr/local/bin`). `null` means the
+   * probe already ran and fell back to the remote shell's default `PATH`.
+   */
+  private cachedRemotePath?: string | null;
 
   public constructor(options: SshHostTransportOptions) {
     const host = options.sshHost.trim();
@@ -259,7 +265,8 @@ export class SshSandboxHostTransport implements SandboxHostTransport {
     command: HostCommand,
     options?: CommandOptions
   ): Promise<CommandResult> {
-    const remoteScript = formatRemoteHostCommand(command);
+    const remotePath = await this.resolveRemotePath(options);
+    const remoteScript = formatRemoteHostCommand(command, remotePath);
     const args = this.buildHostSshArgs(remoteScript, options?.timeoutMs);
 
     try {
@@ -277,7 +284,8 @@ export class SshSandboxHostTransport implements SandboxHostTransport {
     stdin: Buffer | Readable,
     options?: CommandOptions
   ): Promise<CommandResult> {
-    const remoteScript = formatRemoteHostCommand(command);
+    const remotePath = await this.resolveRemotePath(options);
+    const remoteScript = formatRemoteHostCommand(command, remotePath);
     const args = this.buildHostSshArgs(remoteScript, options?.timeoutMs);
 
     try {
@@ -427,6 +435,39 @@ export class SshSandboxHostTransport implements SandboxHostTransport {
   }
 
   /**
+   * Probes the remote user's login-shell `PATH` once per transport instance.
+   * Non-interactive SSH (`ssh -T host cmd`) skips `~/.zprofile` and
+   * `~/.bash_profile`, which often hides `pi-sbx`, `sbx`, `node`, or `docker`.
+   * Delimiters isolate `$PATH` from any login banner printed to stdout.
+   */
+  private async resolveRemotePath(
+    options?: CommandOptions
+  ): Promise<string | undefined> {
+    if (this.cachedRemotePath !== undefined) {
+      return this.cachedRemotePath ?? undefined;
+    }
+
+    const probe = [
+      '"${SHELL:-/bin/sh}" -lc',
+      '\'printf "__TAUREN_PATH_START__%s:%s/.local/bin:%s/bin:%s/.npm-global/bin:%s/.volta/bin:%s/.asdf/shims:%s/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin__TAUREN_PATH_END__" "$PATH" "$HOME" "$HOME" "$HOME" "$HOME" "$HOME" "$HOME"\'',
+      '</dev/null 2>/dev/null'
+    ].join(' ');
+
+    try {
+      const result = await this.runRawShell(probe, {
+        timeoutMs: Math.min(options?.timeoutMs ?? 15_000, 15_000),
+        signal: options?.signal
+      });
+      const parsed = extractDelimitedPath(result.stdout);
+      this.cachedRemotePath = parsed ?? null;
+      return parsed;
+    } catch {
+      this.cachedRemotePath = null;
+      return undefined;
+    }
+  }
+
+  /**
    * OpenSSH exits with status 255 for transport/authentication failures and
    * forwards the remote command's exit status (1–254) otherwise.
    */
@@ -493,15 +534,42 @@ export class SshSandboxHostTransport implements SandboxHostTransport {
 /**
  * Formats a literal `HostCommand` into a POSIX-quoted remote shell command
  * string so spaces, quotes, and shell metacharacters are never interpreted.
+ * When `envPath` is provided, exports `PATH` before executing the command.
  */
-export function formatRemoteHostCommand(command: HostCommand): string {
+export function formatRemoteHostCommand(
+  command: HostCommand,
+  envPath?: string
+): string {
   const argv = [command.executable, ...command.args]
     .map(quoteRemoteArgument)
     .join(' ');
+  const pathPrefix = envPath
+    ? `PATH=${quoteRemoteArgument(envPath)}; export PATH; `
+    : '';
   if (command.cwd) {
-    return `cd ${quoteRemoteArgument(command.cwd)} && exec ${argv}`;
+    return `${pathPrefix}cd ${quoteRemoteArgument(command.cwd)} && exec ${argv}`;
   }
-  return argv;
+  return `${pathPrefix}${argv}`;
+}
+
+function extractDelimitedPath(stdout: string): string | undefined {
+  const match = /__TAUREN_PATH_START__([\s\S]*?)__TAUREN_PATH_END__/.exec(
+    stdout
+  );
+  if (!match) {
+    return undefined;
+  }
+  const seen = new Set<string>();
+  const segments: string[] = [];
+  for (const raw of match[1].split(':')) {
+    const segment = raw.trim();
+    if (!segment || seen.has(segment)) {
+      continue;
+    }
+    seen.add(segment);
+    segments.push(segment);
+  }
+  return segments.length > 0 ? segments.join(':') : undefined;
 }
 
 function toHostFileStat(

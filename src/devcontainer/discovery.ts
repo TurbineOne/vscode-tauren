@@ -685,10 +685,12 @@ function parseDevcontainerMetadata(raw: string | undefined): {
 
 function resolveRemoteUser(
   metadataRemoteUser: string | undefined,
-  configUser: string | undefined
+  configUser: string | undefined,
+  localEnv: NodeJS.ProcessEnv = process.env
 ): string {
-  if (metadataRemoteUser) {
-    return metadataRemoteUser;
+  const expanded = expandLocalEnvTemplate(metadataRemoteUser, localEnv);
+  if (expanded && !expanded.includes('${')) {
+    return expanded;
   }
   if (configUser) {
     // Docker Config.User may be `user:group`; extract the user part.
@@ -698,6 +700,31 @@ function resolveRemoteUser(
     }
   }
   return 'root';
+}
+
+/**
+ * Expands devcontainer `${localEnv:VAR}` and `${localEnv:VAR:default}`
+ * placeholders using `localEnv`. Unresolved variables without defaults are
+ * left intact so callers can detect and fall back to Docker's `Config.User`.
+ */
+function expandLocalEnvTemplate(
+  value: string | undefined,
+  localEnv: NodeJS.ProcessEnv
+): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const expanded = value.replace(
+    /\$\{localEnv:([^:}]+)(?::([^}]*))?\}/g,
+    (match, name: string, fallback: string | undefined) => {
+      const envValue = localEnv[name];
+      if (envValue !== undefined && envValue !== '') {
+        return envValue;
+      }
+      return fallback !== undefined ? fallback : match;
+    }
+  );
+  return expanded.trim() || undefined;
 }
 
 function extractConfigFilePath(value: unknown): string | undefined {

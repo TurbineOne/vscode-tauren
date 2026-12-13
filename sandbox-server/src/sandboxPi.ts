@@ -67,5 +67,18 @@ async function loadSandboxPi(): Promise<typeof import('@earendil-works/pi-coding
 // Explicit exports keep the production server's SDK dependency reviewable. This
 // module replaces that import only in the packaged build, not local SDK tests.
 const sdk = await loadSandboxPi();
-export const { createAgentSessionRuntime, createAgentSessionServices, createAgentSessionFromServices,
-  createEditToolDefinition, getAgentDir, getPackageDir, initTheme, SessionManager, SettingsManager, VERSION } = sdk;
+export const {
+  createAgentSessionRuntime,
+  createAgentSessionServices,
+  createAgentSessionFromServices,
+  createCodemodeExtension,
+  createEditToolDefinition,
+  createMcpExtension,
+  createToolSearchExtension,
+  getAgentDir,
+  getPackageDir,
+  initTheme,
+  SessionManager,
+  SettingsManager,
+  VERSION
+} = sdk;

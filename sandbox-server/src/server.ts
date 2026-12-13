@@ -3,8 +3,20 @@ import * as fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
-  createAgentSessionRuntime, createAgentSessionServices, createAgentSessionFromServices,
-  createEditToolDefinition, getAgentDir, getPackageDir, initTheme, SessionManager, SettingsManager, VERSION, type AgentSessionRuntime
+  createAgentSessionRuntime,
+  createAgentSessionServices,
+  createAgentSessionFromServices,
+  createCodemodeExtension,
+  createEditToolDefinition,
+  createMcpExtension,
+  createToolSearchExtension,
+  getAgentDir,
+  getPackageDir,
+  initTheme,
+  SessionManager,
+  SettingsManager,
+  VERSION,
+  type AgentSessionRuntime
 } from '@earendil-works/pi-coding-agent';
 import { ErrorCodes, ResponseError, type MessageConnection } from '@tauren/shared/sbx/protocol';
 import { createPerChangeReviewExtension } from '@tauren/shared/review/extension';
@@ -258,6 +270,13 @@ export function registerServer(connection: MessageConnection, serverVersion: str
         settingsManager,
         resourceLoaderOptions: {
           extensionFactories: [
+            // Register Pi's built-in MCP, codemode, and tool-search extensions
+            // just like Pi's CLI does; `createAgentSessionServices` does not
+            // load them by default. Marking them `replaceable` and `builtin`
+            // preserves user overrides such as `pi-mcp-adapter` or `-builtin:mcp`.
+            { name: 'codemode', factory: createCodemodeExtension(), replaceable: true, builtin: true },
+            { name: 'tool-search', factory: createToolSearchExtension(), replaceable: true, builtin: true },
+            { name: 'mcp', factory: createMcpExtension(), replaceable: true, builtin: true },
             createPerChangeReviewExtension({
               isEnabled: () => review.isEnabled(),
               createEditToolDefinition,

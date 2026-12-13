@@ -229,6 +229,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   private lastWebviewLane: WebviewLane = 'chat';
   private pendingComposerCompletion: { id: string; revision: number; controller: AbortController; webview: vscode.WebviewView } | undefined;
   private readonly hasCustomWorkspaceCwdProvider: boolean;
+  private readonly workspaceCwdProvider: () => string | undefined;
   private resolvedDevcontainer: DevcontainerInfo | undefined;
   private devcontainerDiscoveryPromise: Promise<DevcontainerInfo | undefined> | undefined;
   private devcontainerMcpBridge: DevcontainerMcpBridge | undefined;
@@ -239,15 +240,16 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     createClient: AgentClientFactory | undefined = undefined,
     private readonly workspaceState?: vscode.Memento,
     private readonly globalState?: vscode.Memento,
-    private readonly workspaceCwdProvider: () => string | undefined = () => {
-      const folderUri = vscode.workspace.workspaceFolders?.[0]?.uri;
-      return folderUri ? getWorkspaceUriPath(folderUri) : undefined;
-    },
+    workspaceCwdProvider?: () => string | undefined,
     private readonly devRenderInstrumentation = false,
     private readonly sessionMetadataStorageUri?: vscode.Uri,
     private readonly voiceStorageUri?: vscode.Uri
   ) {
-    this.hasCustomWorkspaceCwdProvider = arguments.length >= 5 && workspaceCwdProvider !== undefined;
+    this.hasCustomWorkspaceCwdProvider = workspaceCwdProvider !== undefined;
+    this.workspaceCwdProvider = workspaceCwdProvider ?? (() => {
+      const folderUri = vscode.workspace.workspaceFolders?.[0]?.uri;
+      return folderUri ? getWorkspaceUriPath(folderUri) : undefined;
+    });
     const extensionUi: ExtensionUi = {
       notify: (message, notifyType) => this.showNotification(message, notifyType),
       select: (title, options) => vscode.window.showQuickPick(options, {

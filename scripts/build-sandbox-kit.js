@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const esbuild = require('esbuild');
@@ -62,13 +63,19 @@ async function buildSandboxKit(root = path.resolve(__dirname, '..')) {
         }
       }]
     });
+    const distDir = path.join(server, 'dist');
+    const hash = crypto.createHash('sha256');
+    for (const name of fs.readdirSync(distDir).sort()) {
+      hash.update(name).update('\0').update(fs.readFileSync(path.join(distDir, name))).update('\0');
+    }
     const manifest = {
       formatVersion: 1,
       extensionVersion: extensionPackage.version,
       serverVersion: serverPackage.version,
       piSdkVersion: sdkVersion,
       runtimeSource: 'sandbox-pi',
-      entrypoint: 'files/home/.tauren/server/dist/main.js'
+      entrypoint: 'files/home/.tauren/server/dist/main.js',
+      bundleSha256: hash.digest('hex')
     };
     writeJson(path.join(kit, 'build-manifest.json'), manifest);
     // Destination is a fixed child of resources, never a caller-supplied path.
