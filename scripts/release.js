@@ -224,7 +224,7 @@ function checkChangelogReady() {
 
 function runPackagePreflight(tempDir) {
   run(npmCommand, ['run', 'compile']);
-  run(npmCommand, ['run', 'verify:pi-sdk']);
+  run(npmCommand, ['run', 'verify:sandbox-sdk']);
   checkCleanWorkingTree();
   const vsix = path.join(tempDir, 'preflight.vsix');
   run(process.execPath, ['scripts/package-vsix.js', '--out', vsix]);
