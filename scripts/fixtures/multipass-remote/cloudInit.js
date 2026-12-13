@@ -38,6 +38,7 @@ function renderCloudInit({
     'curl',
     'git',
     'jq',
+    'nodejs',
     'openssh-server'
   ];
 

@@ -322,14 +322,41 @@ class MultipassRemoteHarness {
   }
 
   /**
-   * Verifies that Docker and `sbx` are installed and reachable by `vmuser`
-   * inside the Multipass VM over OpenSSH. If `sbx` is missing, installs it
-   * automatically before checking.
+   * Ensures `node` is installed inside the VM (needed to execute the staged
+   * `devcontainerMcp.js` stdio MCP server on reused VMs created before
+   * `nodejs` was added to cloud-init).
+   */
+  async ensureNodeInstalled() {
+    const check = await this.execSshBestEffort(['command', '-v', 'node']);
+    if (check?.stdout.trim()) {
+      return false;
+    }
+
+    await this.runCommand(
+      this.multipassPath,
+      [
+        'exec',
+        this.vmName,
+        '--',
+        'bash',
+        '-lc',
+        'sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs'
+      ],
+      { timeoutMs: 180_000 }
+    );
+    return true;
+  }
+
+  /**
+   * Verifies that Docker, `sbx`, and `node` are installed and reachable by
+   * `vmuser` inside the Multipass VM over OpenSSH. Missing `sbx` or `node`
+   * are installed automatically before checking.
    *
    * @returns {Promise<{dockerVersion: string, sbxVersion: string}>}
    */
   async verifyPrerequisites() {
     await this.ensureSbxInstalled();
+    await this.ensureNodeInstalled();
 
     let dockerVersion;
     try {
@@ -403,7 +430,7 @@ class MultipassRemoteHarness {
           registration.sandbox
         ]);
       }
-      await this.execSshBestEffort(['sbx', 'mcp', 'rm', registration.name]);
+      await this.execSshBestEffort(['sbx', 'mcp', 'rm', '--force', registration.name]);
     }
 
     // Collect explicit and prefix-matched sandboxes.
