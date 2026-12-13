@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fix Remote - SSH and devcontainer sandbox startup by resolving the remote user's login-shell `PATH` over OpenSSH, registering Pi's built-in `mcp`, `codemode`, and `tool-search` extensions in `sandbox-server`, expanding `${localEnv:VAR}` placeholders in devcontainer `remoteUser` metadata, fixing `TaurenChatViewProvider`'s workspace provider detection so devcontainer discovery and MCP attachment run in production, and hashing `sandbox-server` dist chunks in `build-manifest.json` so remote kit staging updates reliably.
+
 ## [0.4.0] - 2026-12-13
 
 - Add support for local devcontainers, Remote - SSH workspaces, and Remote - SSH devcontainers by running Tauren in the UI extension host (`extensionKind: ["ui"]`), translating paths between the sandbox host and `vscode-remote://` URIs, executing `pi-sbx`, `sbx`, Docker discovery, and session operations over OpenSSH when targeting a Remote - SSH host, and attaching a `bubblewrap`-isolated `devcontainer_bash` MCP bridge per sandbox (`tauren.devcontainer.enableBashMcp`, `tauren.devcontainer.cacheDirs`, `tauren.devcontainer.commandTimeoutSeconds`).
