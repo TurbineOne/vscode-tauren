@@ -146,7 +146,29 @@ separate implementations.
 ## Build outputs
 
 - Extension host TypeScript compiles to `out/`.
+- The standalone `devcontainer_bash` stdio MCP server bundles into a single
+  self-contained `out/devcontainerMcp.js` via `npm run compile:devcontainer-mcp`.
 - Shared Node helpers compile to `shared/dist/cjs` and `shared/dist/esm`.
+
+## Real-Docker and Multipass Remote - SSH test suites
+
+In addition to fast Mocha unit tests (`npm test`), Tauren includes real-Docker
+and Multipass Remote - SSH integration suites that exercise devcontainer
+discovery, OpenSSH asset staging, `bubblewrap` isolation, and `sbx mcp`
+registration against live containers and a Linux VM:
+
+- `npm run test:docker:discovery` and `npm run test:docker:mcp` run real
+  labeled containers against the local Docker daemon to verify the local
+  devcontainer path.
+- `npm run test:multipass` launches or reuses a named Ubuntu Multipass VM
+  (`tauren-remote-test`) using an isolated temporary OpenSSH config
+  (`-F <temp-config>`) and runs the transport, discovery, `bwrap` isolation,
+  and MCP bridge tests sequentially over real OpenSSH. Per-test containers,
+  MCP registrations, and temporary files are removed in each test's `finally`
+  block while the VM itself is retained by default (set
+  `TAUREN_MULTIPASS_KEEP_VM=0` to purge the VM on disposal).
+- `npm run test:all` runs the full suite, including unit tests, sandbox
+  packaging checks, local Docker tests, and Multipass Remote - SSH tests.
 - Browser webview bundle outputs to `resources/webview/chat.js`.
 - The SBX server mixin builds to `resources/generated-sbx-kit/`, with only bundled
   server, shared, and JSON-RPC code under `files/home/.tauren/server/`. Its entrypoints
