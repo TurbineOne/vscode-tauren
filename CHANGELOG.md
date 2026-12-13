@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
 - Add support for local devcontainers, Remote - SSH workspaces, and Remote - SSH devcontainers by running Tauren in the UI extension host (`extensionKind: ["ui"]`), translating paths between the sandbox host and `vscode-remote://` URIs, executing `pi-sbx`, `sbx`, Docker discovery, and session operations over OpenSSH when targeting a Remote - SSH host, and attaching a `bubblewrap`-isolated `devcontainer_bash` MCP bridge per sandbox (`tauren.devcontainer.enableBashMcp`, `tauren.devcontainer.cacheDirs`, `tauren.devcontainer.commandTimeoutSeconds`).
 - Tightly couple Tauren to the `pi-sbx` Docker Sandboxes backend and remove the bundled in-process Pi SDK backend, the experimental Kward backend, Kward memory commands, host login UI, and the bundled standalone sandbox kit.
 - Replace `tauren.backend`, `tauren.kward.path`, `tauren.rejectEditWriteOutsideWorkspace`, `tauren.sbx.commandProvider`, `tauren.sbx.sandboxName`, and `tauren.sbx.storageRoot` with `tauren.piSbx.commandArgs`, `tauren.piSbx.sandboxName`, and `tauren.piSbx.storageRoot`. Tauren now always invokes `pi-sbx command` with any configured `tauren.piSbx.commandArgs` appended verbatim in a trusted workspace, and exposes an argument-list editor in the Settings Face.
