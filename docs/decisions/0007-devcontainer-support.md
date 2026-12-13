@@ -152,15 +152,15 @@ Implement this design in seven small, independently verifiable increments. Run `
 - ~~Adapt `SandboxLifecycle`, `SbxSshTransport` (nested `ssh -T <host> ssh -T <sandbox>.sbx ...`), `listSbxSessions`, Trace Origin session reading, and session deletion to use `SandboxHostTransport`.~~
 - ~~**Test gate:** Unit tests with fake SSH executables verify remote command quoting, nested SSH transport startup and disposal, remote asset staging, remote session listing/deletion, and actionable SSH failure diagnostics. In the Multipass Remote - SSH suite, verify staging `resources/generated-sbx-kit` into the VM, running `sbx` lifecycle commands over SSH, opening a nested `ssh -T <vm> ssh -T <sandbox>.sbx` protocol handshake, and listing/deleting persisted sessions in the VM.~~
 
-### 4. Switch Tauren to the UI extension host and add Docker devcontainer discovery
+### ~~4. Switch Tauren to the UI extension host and add Docker devcontainer discovery~~
 
-Move Tauren to the UI extension host and implement host-side discovery of the active devcontainer's Linux host path, container mount path, and `remoteUser` over `SandboxHostTransport`.
+~~Move Tauren to the UI extension host and implement host-side discovery of the active devcontainer's Linux host path, container mount path, and `remoteUser` over `SandboxHostTransport`.~~
 
-- Add `"extensionKind": ["ui"]` to `package.json`.
-- Add a `src/devcontainer/discovery.ts` module that detects `vscode.env.remoteName` (`"dev-container"` or `"attached-container"`), decodes the `dev-container+<hex>` authority when present, runs `docker ps` and `docker inspect` via `SandboxHostTransport`, and resolves `{ containerId, localFolder, containerWorkspace, remoteUser, hasDockerSock }`.
-- Reject unsupported remote environments (such as Codespaces or tunnel-only remotes) with a clear error message, and provide an explicit fallback picker when container matching is ambiguous.
-- Connect the discovered `localFolder` to `SbxClient` and `WorkspacePathMapper` so `pi-sbx command` and `sbx` receive the Linux host workspace path.
-- **Test gate:** Unit tests with mocked `docker ps`/`docker inspect` JSON fixtures (including Docker Compose devcontainers with `devcontainer.local_folder` and `devcontainer.metadata` labels) verify discovery for both local and Remote - SSH devcontainers, authority matching, ambiguous-container handling, and unsupported-remote rejection. In the Multipass Remote - SSH suite, start a labeled test devcontainer inside the VM and verify that `discovery.ts` resolves its `localFolder`, `containerWorkspace`, `remoteUser`, and `hasDockerSock` over SSH.
+- ~~Add `"extensionKind": ["ui"]` to `package.json`.~~
+- ~~Add a `src/devcontainer/discovery.ts` module that detects `vscode.env.remoteName` (`"dev-container"` or `"attached-container"`), decodes the `dev-container+<hex>` authority when present, runs `docker ps` and `docker inspect` via `SandboxHostTransport`, and resolves `{ containerId, localFolder, containerWorkspace, remoteUser, hasDockerSock }`.~~
+- ~~Reject unsupported remote environments (such as Codespaces or tunnel-only remotes) with a clear error message, and provide an explicit fallback picker when container matching is ambiguous.~~
+- ~~Connect the discovered `localFolder` to `SbxClient` and `WorkspacePathMapper` so `pi-sbx command` and `sbx` receive the Linux host workspace path.~~
+- ~~**Test gate:** Unit tests verify `extensionKind: ["ui"]`, `dev-container+<hex>` authority decoding, and unsupported-remote rejection. Real-Docker integration tests run labeled containers directly on both the local Docker daemon (local devcontainer path) and inside the Multipass Remote - SSH VM (Remote - SSH devcontainer path) to verify that `discovery.ts` resolves `localFolder`, `containerWorkspace`, `remoteUser` (from `devcontainer.metadata`), `hasDockerSock`, authority matching, and ambiguous-container fallback picking against real `docker ps`/`docker inspect`.~~
 
 ### 5. Prototype and verify the host-side `devcontainer_bash` stdio MCP server
 

@@ -47,6 +47,12 @@ export interface SandboxLifecycleOptions extends SandboxPathOptions {
   runCommand?: CommandRunner;
   /** Optional host transport for Remote - SSH execution and asset staging. */
   hostTransport?: SandboxHostTransport;
+  /**
+   * Optional async workspace resolver (used in devcontainer windows to obtain
+   * the canonical Linux host path from `devcontainer.local_folder` before
+   * running `pi-sbx` and `sbx`).
+   */
+  resolveWorkspace?: () => Promise<string>;
   /** Register reverse UI/event handlers before initialize can emit SDK events. */
   configureConnection?: (connection: MessageConnection) => void;
   commandProvider?: (workspace: string, signal?: AbortSignal) => Promise<CommandProviderResult>;
@@ -124,8 +130,11 @@ export class SandboxLifecycle {
         sshArgs: this.options.sshArgs,
         homeDirectory: this.options.homeDirectory
       });
+    const rawWorkspace = this.options.resolveWorkspace
+      ? await this.options.resolveWorkspace()
+      : this.options.workspace;
     const workspace = await resolveExistingWorkspace(
-      this.options.workspace,
+      rawWorkspace,
       hostTransport
     );
     const storageRoot = await resolveStorageRoot(

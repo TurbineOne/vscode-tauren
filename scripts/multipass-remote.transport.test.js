@@ -70,8 +70,9 @@ test(
       const remoteKitStat = await transport.stat(
         firstStage.serverMixinDirectory
       );
-      assert(
-        remoteKitStat.isDirectory(),
+      assert.equal(
+        remoteKitStat.isDirectory,
+        true,
         'Expected staged generated-sbx-kit directory in VM'
       );
       const remoteManifest = await transport.readFile(

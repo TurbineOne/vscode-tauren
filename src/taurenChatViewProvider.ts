@@ -18,6 +18,12 @@ import type { WebviewLane, WebviewMessage, WebviewPerfEvent, WebviewScrollComman
 import { type AgentClientFactory, type AgentClient } from './agent/clientTypes';
 import type { AgentClientOptions } from './agent/types';
 import {
+  discoverDevcontainer,
+  isDevcontainerRemoteName,
+  RemoteName,
+  type DevcontainerInfo
+} from './devcontainer/discovery';
+import {
   createSandboxHostTransportForWorkspace,
   createSbxExtensionClient,
   resolveSbxWorkspace
@@ -106,6 +112,7 @@ type ConfiguredAgentClientDependencies = {
     workspace?: string;
     onDiagnostic: (message: string) => void;
     hostTransport?: SandboxHostTransport;
+    resolveWorkspace?: () => Promise<string>;
   };
 };
 
@@ -129,7 +136,8 @@ export function createConfiguredAgentClient(
     dependencies.sbx.extensionDirectory,
     dependencies.sbx.workspace,
     dependencies.sbx.onDiagnostic,
-    dependencies.sbx.hostTransport
+    dependencies.sbx.hostTransport,
+    dependencies.sbx.resolveWorkspace
   );
 }
 
@@ -215,6 +223,9 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   private pendingSessionSwitch: PendingPerfBoundary | undefined;
   private lastWebviewLane: WebviewLane = 'chat';
   private pendingComposerCompletion: { id: string; revision: number; controller: AbortController; webview: vscode.WebviewView } | undefined;
+  private readonly hasCustomWorkspaceCwdProvider: boolean;
+  private resolvedDevcontainer: DevcontainerInfo | undefined;
+  private devcontainerDiscoveryPromise: Promise<DevcontainerInfo | undefined> | undefined;
 
   public constructor(
     private readonly extensionUri: vscode.Uri,
@@ -229,6 +240,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     private readonly sessionMetadataStorageUri?: vscode.Uri,
     private readonly voiceStorageUri?: vscode.Uri
   ) {
+    this.hasCustomWorkspaceCwdProvider = arguments.length >= 5 && workspaceCwdProvider !== undefined;
     const extensionUi: ExtensionUi = {
       notify: (message, notifyType) => this.showNotification(message, notifyType),
       select: (title, options) => vscode.window.showQuickPick(options, {
@@ -263,16 +275,23 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       onExtensionLoadError: (path, error) => this.writeExtensionLoadError(path, error),
       sbx: {
         extensionDirectory: this.extensionUri.fsPath,
-        workspace: this.workspaceCwdProvider(),
+        workspace: this.getSandboxHostWorkspaceSync(),
         onDiagnostic: message => this.writeSandboxDiagnostic(message),
-        hostTransport: this.getSandboxHostTransport()
+        hostTransport: this.getSandboxHostTransport(),
+        resolveWorkspace: async () => {
+          const resolved = await this.resolveSandboxHostWorkspace();
+          if (!resolved) {
+            throw new Error('Open a local workspace folder before using Docker Sandboxes.');
+          }
+          return resolved;
+        }
       }
     }));
     const initialSessionFile = this.sanitizeInitialSessionFile(readCurrentSessionFile(this.workspaceState));
 
     this.controller = new TaurenSessionManager({
       createClient: configuredCreateClient,
-      getCwd: () => this.workspaceCwdProvider(),
+      getCwd: () => this.getSandboxHostWorkspaceSync(),
       getOutputColors: () => getOutputColorsSetting(),
       getAnimationsEnabled: () => getAnimationsEnabledSetting(),
       getCustomUiTheme: () => getCustomUiThemeSetting(),
@@ -411,8 +430,9 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     const timer = this.perf.start('sessionList.load');
     let metrics: { sessionCount: number; totalBytes: number; cacheHits: number; cacheMisses: number } | undefined;
     const hostTransport = this.getSandboxHostTransport();
+    const resolvedCwd = (await this.resolveSandboxHostWorkspace()) ?? cwd;
     const scope = await resolveSbxWorkspace(
-      cwd,
+      resolvedCwd,
       this.extensionUri.fsPath,
       message => this.writeSandboxDiagnostic(message),
       undefined,
@@ -422,7 +442,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
       sbxSessionStore: scope.sessionDirectory,
       sbxWorkspace: scope.workspace,
       hostTransport,
-      cwd,
+      cwd: resolvedCwd,
       currentSessionFile,
       sessionMetadataCacheFile: getSessionMetadataCacheFile(this.sessionMetadataStorageUri),
       onProgress: options?.onProgress,
@@ -482,6 +502,10 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     };
 
     this.renderWebviewHtml(webviewView);
+
+    if (isDevcontainerRemoteName(RemoteName.fromString(vscode.env.remoteName))) {
+      void this.ensureDevcontainerResolved().catch(() => undefined);
+    }
 
     this.webviewDisposables.push(
       webviewView.onDidDispose(() => {
@@ -967,10 +991,11 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
         cancellable: false
       },
       async () => {
-        const cwd = this.workspaceCwdProvider();
         const hostTransport = this.getSandboxHostTransport();
+        let cwd: string | undefined;
         let match;
         try {
+          cwd = await this.resolveSandboxHostWorkspace();
           const scope = await resolveSbxWorkspace(
             cwd,
             this.extensionUri.fsPath,
@@ -978,8 +1003,9 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
             undefined,
             hostTransport
           );
+          const resolvedPathMapper = this.getWorkspacePathMapper();
           match = await traceOrigin(
-            createTraceOriginInputs(context, editor.document, pathMapper),
+            createTraceOriginInputs(context, editor.document, resolvedPathMapper),
             {
               cwd,
               sbxSessionStore: scope.sessionDirectory,
@@ -1347,9 +1373,68 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
     );
   }
 
+  private getSandboxHostWorkspaceSync(): string | undefined {
+    if (this.hasCustomWorkspaceCwdProvider) {
+      return this.workspaceCwdProvider();
+    }
+    return this.resolvedDevcontainer?.localFolder ?? this.workspaceCwdProvider();
+  }
+
+  private async ensureDevcontainerResolved(): Promise<DevcontainerInfo | undefined> {
+    if (this.hasCustomWorkspaceCwdProvider) {
+      return undefined;
+    }
+    if (this.resolvedDevcontainer) {
+      return this.resolvedDevcontainer;
+    }
+    const workspaceUri = vscode.workspace.workspaceFolders?.[0]?.uri;
+    if (!workspaceUri) {
+      return undefined;
+    }
+    if (!this.devcontainerDiscoveryPromise) {
+      const hostTransport = this.getSandboxHostTransport();
+      this.devcontainerDiscoveryPromise = discoverDevcontainer({
+        workspaceUri,
+        remoteName: RemoteName.fromString(vscode.env.remoteName),
+        hostTransport,
+        pickContainer: async (candidates) => {
+          const items = candidates.map((candidate) => ({
+            label: candidate.containerName,
+            description: candidate.localFolder,
+            detail: `Container workspace: ${candidate.containerWorkspace} (user: ${candidate.remoteUser})`,
+            candidate
+          }));
+          const picked = await vscode.window.showQuickPick(items, {
+            title: 'Select the active devcontainer for Tauren',
+            placeHolder: 'Multiple running containers match this workspace'
+          });
+          return picked?.candidate;
+        }
+      })
+        .then((info) => {
+          if (info) {
+            this.resolvedDevcontainer = info;
+          }
+          return info;
+        })
+        .finally(() => {
+          this.devcontainerDiscoveryPromise = undefined;
+        });
+    }
+    return this.devcontainerDiscoveryPromise;
+  }
+
+  private async resolveSandboxHostWorkspace(): Promise<string | undefined> {
+    if (this.hasCustomWorkspaceCwdProvider) {
+      return this.workspaceCwdProvider();
+    }
+    const devcontainer = await this.ensureDevcontainerResolved();
+    return devcontainer?.localFolder ?? this.workspaceCwdProvider();
+  }
+
   private getWorkspacePathMapper(): WorkspacePathMapper | undefined {
     const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
-    const sandboxHostRoot = this.workspaceCwdProvider()?.trim();
+    const sandboxHostRoot = this.getSandboxHostWorkspaceSync()?.trim();
 
     if (!workspaceFolder || !sandboxHostRoot) {
       return undefined;
@@ -1640,7 +1725,7 @@ export class TaurenChatViewProvider implements vscode.WebviewViewProvider, vscod
   private async validateSbxSessionDeletionTargets(targets: readonly BatchSessionDeletionTarget[]): Promise<void> {
     const hostTransport = this.getSandboxHostTransport();
     const scope = await resolveSbxWorkspace(
-      this.workspaceCwdProvider(),
+      await this.resolveSandboxHostWorkspace(),
       this.extensionUri.fsPath,
       (message) => this.writeSandboxDiagnostic(message),
       undefined,

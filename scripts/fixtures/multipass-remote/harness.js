@@ -452,12 +452,15 @@ class MultipassRemoteHarness {
   }
 
   /**
-   * Removes the temporary SSH config directory. When `keepVm` is false (and
-   * `TAUREN_MULTIPASS_KEEP_VM` is not `'1'`), deletes and purges the suite VM
-   * and removes the cached keypair.
+   * Removes the temporary SSH config directory. By default (`keepVm = true`,
+   * unless `TAUREN_MULTIPASS_KEEP_VM=0`), the suite VM is retained across test
+   * files so `sbx login` and pulled Docker images persist, while each test
+   * cleans up its own containers, sandboxes, MCP registrations, and temp files
+   * in its `finally` block. Pass `{ keepVm: false }` or set
+   * `TAUREN_MULTIPASS_KEEP_VM=0` to delete and purge the VM.
    */
   async dispose({
-    keepVm = process.env.TAUREN_MULTIPASS_KEEP_VM === '1'
+    keepVm = process.env.TAUREN_MULTIPASS_KEEP_VM !== '0'
   } = {}) {
     await fs.rm(this.tempDir, { recursive: true, force: true });
 

@@ -3,7 +3,10 @@ import path from 'node:path';
 import * as vscode from 'vscode';
 import type { AgentClientOptions } from '../agent/types';
 import { getSbxSettings } from '../settings/taurenSettings';
-import { parseWorkspaceAuthority } from '../workspace/workspaceAuthority';
+import {
+  assertSupportedRemoteEnvironment,
+  RemoteName
+} from '../devcontainer/discovery';
 import { composeSandboxCommand } from './commandComposition';
 import { packagedSandboxKits, runPiSbxCommand } from './commandProvider';
 import { resolveExistingWorkspace } from './configuration';
@@ -19,15 +22,17 @@ import { SbxClient } from './sbxClient';
  * Resolves the appropriate `SandboxHostTransport` for the active VS Code
  * workspace URI (`LocalSandboxHostTransport` for local workspaces and local
  * devcontainers, `SshSandboxHostTransport` for Remote - SSH workspaces).
+ * Rejects unsupported remote environments (such as Codespaces or tunnels).
  */
 export function createSandboxHostTransportForWorkspace(
-  workspaceUri: vscode.Uri | undefined = vscode.workspace.workspaceFolders?.[0]?.uri
+  workspaceUri: vscode.Uri | undefined = vscode.workspace.workspaceFolders?.[0]?.uri,
+  remoteName: RemoteName = RemoteName.fromString(vscode.env.remoteName)
 ): SandboxHostTransport {
   if (!workspaceUri) {
     return new LocalSandboxHostTransport();
   }
 
-  const target = parseWorkspaceAuthority(workspaceUri);
+  const target = assertSupportedRemoteEnvironment(workspaceUri, remoteName);
   if (target.kind === 'ssh') {
     return new SshSandboxHostTransport({ sshHost: target.sshHost });
   }
@@ -108,7 +113,8 @@ export function createSbxExtensionClient(
   extensionDirectory: string,
   workspace: string | undefined,
   onDiagnostic: (message: string) => void,
-  hostTransport?: SandboxHostTransport
+  hostTransport?: SandboxHostTransport,
+  resolveWorkspace?: () => Promise<string>
 ): SbxClient {
   const cwd = requireWorkspace(workspace);
   if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before starting Docker Sandboxes.');
@@ -118,6 +124,7 @@ export function createSbxExtensionClient(
     ...getSbxSettings(), extensionDirectory, workspace: cwd, workspaceTrusted: true,
     clientVersion: manifest.extensionVersion, expectedServerVersion: manifest.serverVersion,
     expectedPiVersion: manifest.piSdkVersion, onDiagnostic,
-    ...(hostTransport ? { hostTransport } : {})
+    ...(hostTransport ? { hostTransport } : {}),
+    ...(resolveWorkspace ? { resolveWorkspace } : {})
   } });
 }

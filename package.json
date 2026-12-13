@@ -31,6 +31,9 @@
     "traceability"
   ],
   "main": "./out/extension.js",
+  "extensionKind": [
+    "ui"
+  ],
   "contributes": {
     "commands": [
       {
@@ -697,7 +700,7 @@
     "test:sandbox-package:sbx": "node --test scripts/sandbox-package.sbx.test.js",
     "test:sandbox-server": "node --test scripts/verify-sandbox-sdk-version.test.js && npm --prefix sandbox-server test",
     "test:sandbox-server:sbx": "npm --prefix sandbox-server run test:sbx",
-    "test:all": "npm test && npm run test:sandbox-package && npm run test:sandbox-server:sbx && npm run test:sandbox-package:sbx",
+    "test:all": "npm test && npm run test:sandbox-package && npm run test:sandbox-server:sbx && npm run test:sandbox-package:sbx && npm run test:docker:discovery && npm run test:multipass",
     "publish": "node scripts/release.js",
     "release": "npm run publish --",
     "package:vsix": "node scripts/package-vsix.js",
@@ -705,9 +708,12 @@
     "test": "npm run test:shared && npm run test:sandbox-server && npm run compile -- --pretty false && vscode-test",
     "test:sbx-kit": "node --test scripts/sbx-kit.test.js",
     "test:sbx-kit:smoke": "node scripts/smoke-sbx-kit.js",
+    "test:multipass": "npm run compile && node --test --test-concurrency=1 scripts/fixtures/multipass-remote/harness.test.js scripts/multipass-remote.smoke.test.js scripts/multipass-remote.transport.test.js scripts/multipass-remote.discovery.test.js",
     "test:multipass:unit": "node --test scripts/fixtures/multipass-remote/harness.test.js",
     "test:multipass:smoke": "node --test scripts/multipass-remote.smoke.test.js",
     "test:multipass:transport": "npm run compile && node --test scripts/multipass-remote.transport.test.js",
+    "test:docker:discovery": "npm run compile && node --test scripts/devcontainer-discovery.docker.test.js",
+    "test:multipass:discovery": "npm run compile && node --test scripts/multipass-remote.discovery.test.js",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
